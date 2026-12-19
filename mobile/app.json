@@ -48,8 +48,9 @@
     "extra": {
       "apiUrl": "",
       "eas": {
-        "projectId": ""
+        "projectId": "dcbc23f4-4e94-4b1b-9210-4694af46f6de"
       }
-    }
+    },
+    "owner": "umamakeshwaran"
   }
 }

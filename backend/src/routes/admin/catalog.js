@@ -29,7 +29,8 @@ const upload = multer({
 
 router.post('/uploads', upload.single('image'), (req, res) => {
   if (!req.file) throw new HttpError(400, 'No image received');
-  res.status(201).json({ url: `${config.publicUrl}/uploads/${req.file.filename}` });
+  // Stored as a relative path; API responses turn it into a full URL for the device asking (see lib/imageUrls.js).
+  res.status(201).json({ url: `/uploads/${req.file.filename}` });
 });
 
 // ---------- Categories ----------

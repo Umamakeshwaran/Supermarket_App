@@ -180,6 +180,18 @@ CREATE TABLE IF NOT EXISTS settings (
 
 db.exec(SCHEMA);
 
+// Older uploads were saved as absolute URLs (e.g. http://localhost:4000/uploads/x.jpg), which phones can't reach.
+// Store links to this server's own uploads as relative paths (external image URLs are left alone).
+{
+  const { toRelative } = require('./lib/imageUrls');
+  for (const table of ['products', 'categories', 'order_items']) {
+    for (const row of db.prepare(`SELECT id, image_url FROM ${table} WHERE image_url LIKE 'http%/uploads/%'`).all()) {
+      const rel = toRelative(row.image_url);
+      if (rel !== row.image_url) db.prepare(`UPDATE ${table} SET image_url = ? WHERE id = ?`).run(rel, row.id);
+    }
+  }
+}
+
 const DEFAULT_SETTINGS = {
   store_name: 'FreshMart Supermarket',
   store_phone: '+91 98765 43210',

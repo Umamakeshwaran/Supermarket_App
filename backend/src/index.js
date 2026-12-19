@@ -20,6 +20,7 @@ const corsOptions = {
 };
 app.use(cors(corsOptions));
 app.use(express.json({ limit: '1mb' }));
+app.use('/api', require('./lib/imageUrls'));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 app.use('/uploads', express.static(config.uploadDir, { maxAge: '7d' }));

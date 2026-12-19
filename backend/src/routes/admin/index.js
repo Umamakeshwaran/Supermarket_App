@@ -4,7 +4,7 @@ const { rateLimit } = require('express-rate-limit');
 const { q, getSettings, DEFAULT_SETTINGS } = require('../../db');
 const { sign, requireAdmin } = require('../../middleware/auth');
 const { parse, z, HttpError } = require('../../lib/http');
-const { istDate, addDays, sqlIstDate } = require('../../lib/time');
+const { istDate, addDays, sqlIstDate, istRangeUtc } = require('../../lib/time');
 
 const router = express.Router();
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false });
@@ -20,6 +20,10 @@ router.post('/login', loginLimiter, (req, res) => {
 
 router.use(requireAdmin);
 
+const { invalidate, invalidateOnWrite } = require('../../lib/cache');
+// Any successful admin change to the catalogue or settings refreshes the cached copies.
+router.use(['/categories', '/products', '/offers', '/inventory', '/uploads'], invalidateOnWrite('catalog'));
+
 router.get('/me', (req, res) => res.json({ admin: req.admin }));
 
 router.put('/me/password', (req, res) => {
@@ -32,13 +36,14 @@ router.put('/me/password', (req, res) => {
 
 router.get('/dashboard', (req, res) => {
   const today = istDate();
+  const todayRange = istRangeUtc(today, today);
   const delivered = "status = 'DELIVERED'";
   const notCancelled = "status != 'CANCELLED'";
   const one = (sql, ...a) => Object.values(q.get(sql, ...a))[0] || 0;
   const stats = {
     totalSales: one(`SELECT COALESCE(SUM(total),0) FROM orders WHERE ${delivered}`),
-    todaySales: one(`SELECT COALESCE(SUM(total),0) FROM orders WHERE ${notCancelled} AND ${sqlIstDate('created_at')} = ?`, today),
-    todayOrders: one(`SELECT COUNT(*) FROM orders WHERE ${sqlIstDate('created_at')} = ?`, today),
+    todaySales: one(`SELECT COALESCE(SUM(total),0) FROM orders WHERE created_at >= ? AND created_at < ? AND ${notCancelled}`, ...todayRange),
+    todayOrders: one('SELECT COUNT(*) FROM orders WHERE created_at >= ? AND created_at < ?', ...todayRange),
     newOrders: one("SELECT COUNT(*) FROM orders WHERE status = 'PENDING'"),
     pendingDeliveries: one("SELECT COUNT(*) FROM orders WHERE status IN ('CONFIRMED','PREPARING','OUT_FOR_DELIVERY')"),
     registeredCustomers: one('SELECT COUNT(*) FROM users'),
@@ -48,9 +53,9 @@ router.get('/dashboard', (req, res) => {
   };
   const last7 = q.all(
     `SELECT ${sqlIstDate('created_at')} AS day, COUNT(*) AS orders, COALESCE(SUM(total),0) AS sales
-       FROM orders WHERE ${notCancelled} AND ${sqlIstDate('created_at')} >= date(?, '-6 days')
+       FROM orders WHERE created_at >= ? AND created_at < ? AND ${notCancelled}
       GROUP BY day ORDER BY day`,
-    today
+    ...istRangeUtc(addDays(today, -6), today)
   );
   const byDay = new Map(last7.map((d) => [d.day, d]));
   const series = Array.from({ length: 7 }, (_, i) => {
@@ -93,6 +98,7 @@ router.put('/settings', (req, res) => {
     if (/_time$/.test(k) && !/^\d{2}:\d{2}$/.test(String(v))) throw new HttpError(400, `${k} must be HH:MM`);
     q.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, String(v));
   }
+  invalidate('settings'); // before reading back, so the response has the new values
   res.json({ settings: getSettings() });
 });
 

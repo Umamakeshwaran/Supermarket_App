@@ -111,9 +111,16 @@ function Shell({ admin, onLogout }) {
   }, [loadNotifications, toast, navigate]);
 
   const markAllRead = async () => {
-    await api('/admin/notifications/read', { method: 'POST', body: {} });
+    const before = { unread, notifications };
     setUnread(0);
     setNotifications((l) => l.map((n) => ({ ...n, is_read: 1 })));
+    try {
+      await api('/admin/notifications/read', { method: 'POST', body: {} });
+    } catch (e) {
+      setUnread(before.unread);
+      setNotifications(before.notifications);
+      toast(e.message, 'danger');
+    }
   };
 
   const openNotification = (n) => {

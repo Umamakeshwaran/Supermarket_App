@@ -3,9 +3,9 @@ import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View, Pressable
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { api } from '../api';
+import { api, peek } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { CartBar, ErrorNote, FadeIn, Loading, ProductCard, Section, Tap } from '../components/ui';
+import { CartBar, ErrorNote, FadeIn, LazyProvider, LazyView, Loading, ProductCard, Section, Tap, useLazyScroll } from '../components/ui';
 import { colors, font, inr, radius, shadow } from '../theme';
 
 function greeting() {
@@ -15,21 +15,25 @@ function greeting() {
   return 'Good evening';
 }
 
+const HOME_PATHS = ['/categories', '/offers', '/products?featured=true', '/products?onOffer=true&sort=discount', '/store'];
+
+function fromCache() {
+  const [c, o, f, d, st] = HOME_PATHS.map(peek);
+  if (!c || !o || !f || !d || !st) return null;
+  return { categories: c.categories, offers: o.offers, featured: f.products, deals: d.products.slice(0, 10), store: st };
+}
+
 export default function HomeScreen({ navigation }) {
   const { user } = useAuth();
-  const [data, setData] = useState(null);
+  // Show the last saved copy instantly (no spinner on return visits); load() then refreshes it.
+  const [data, setData] = useState(() => fromCache());
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const lazy = useLazyScroll();
 
   const load = useCallback(async () => {
     try {
-      const [c, o, f, d, st] = await Promise.all([
-        api('/categories'),
-        api('/offers'),
-        api('/products?featured=true'),
-        api('/products?onOffer=true&sort=discount'),
-        api('/store'),
-      ]);
+      const [c, o, f, d, st] = await Promise.all(HOME_PATHS.map((p) => api(p)));
       setData({ categories: c.categories, offers: o.offers, featured: f.products, deals: d.products.slice(0, 10), store: st });
       setError('');
     } catch (e) {
@@ -55,9 +59,11 @@ export default function HomeScreen({ navigation }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <LazyProvider value={lazy}>
       <ScrollView
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
         contentContainerStyle={{ paddingBottom: 110 }}
+        {...lazy.scrollProps}
       >
         <LinearGradient colors={['#16a34a', '#0f9d58']} style={s.header}>
           <SafeAreaView edges={['top']}>
@@ -124,6 +130,7 @@ export default function HomeScreen({ navigation }) {
             </Section>
 
             {data.featured.length > 0 && (
+              <LazyView>
               <Section title="⭐ Featured" action="View all" onAction={() => navigation.navigate('ProductList', { featured: true, title: 'Featured' })}>
                 <FlatList
                   data={data.featured}
@@ -132,11 +139,16 @@ export default function HomeScreen({ navigation }) {
                   keyExtractor={(p) => String(p.id)}
                   contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 6 }}
                   renderItem={({ item }) => <ProductCard product={item} width={170} onPress={() => openProduct(item)} />}
+                  initialNumToRender={3}
+                  maxToRenderPerBatch={3}
+                  windowSize={3}
                 />
               </Section>
+              </LazyView>
             )}
 
             {data.deals.length > 0 && (
+              <LazyView>
               <Section title="🔥 Best deals" action="View all" onAction={() => navigation.navigate('ProductList', { onOffer: true, title: 'Best deals' })}>
                 <FlatList
                   data={data.deals}
@@ -145,12 +157,17 @@ export default function HomeScreen({ navigation }) {
                   keyExtractor={(p) => String(p.id)}
                   contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 6 }}
                   renderItem={({ item }) => <ProductCard product={item} width={170} onPress={() => openProduct(item)} />}
+                  initialNumToRender={3}
+                  maxToRenderPerBatch={3}
+                  windowSize={3}
                 />
               </Section>
+              </LazyView>
             )}
           </>
         ) : null}
       </ScrollView>
+      </LazyProvider>
       <CartBar onPress={() => navigation.navigate('Cart')} />
     </View>
   );

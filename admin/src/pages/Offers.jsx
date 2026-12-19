@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, optimistic } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field } from '../components/ui';
 import { useApp } from '../App';
 
 const EMPTY = { title: '', subtitle: '', badge: '', color: '#16a34a', emoji: '🎉', categoryId: '', isActive: true, sortOrder: 0 };
 
 export default function Offers() {
-  const { data, error, loading, reload } = useApi('/admin/offers');
+  const { data, error, loading, reload, setData } = useApi('/admin/offers');
   const cats = useApi('/admin/categories');
   const [edit, setEdit] = useState(null);
   const { toast } = useApp();
@@ -27,8 +27,15 @@ export default function Offers() {
 
   const remove = async (o) => {
     if (!window.confirm(`Delete offer "${o.title}"?`)) return;
-    await api(`/admin/offers/${o.id}`, { method: 'DELETE' });
-    reload();
+    try {
+      await optimistic(
+        setData,
+        (d) => ({ ...d, offers: d.offers.filter((x) => x.id !== o.id) }),
+        () => api(`/admin/offers/${o.id}`, { method: 'DELETE' })
+      );
+    } catch (e) {
+      toast(e.message, 'danger');
+    }
   };
 
   return (

@@ -45,8 +45,10 @@ const categorySchema = z.object({
 
 router.get('/categories', (req, res) => {
   const rows = q.all(
-    `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count
-       FROM categories c ORDER BY c.sort_order, c.name`
+    `SELECT c.*, COALESCE(pc.n, 0) AS product_count
+       FROM categories c
+       LEFT JOIN (SELECT category_id, COUNT(*) AS n FROM products GROUP BY category_id) pc ON pc.category_id = c.id
+      ORDER BY c.sort_order, c.name`
   );
   res.json({ categories: rows.map(fmt.category) });
 });

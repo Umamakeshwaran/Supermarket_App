@@ -6,9 +6,11 @@ const fmt = require('../../lib/format');
 const orders = require('../../lib/orders');
 const { regularSchedule } = require('../../lib/delivery');
 const { emitAdmins, emitUser, pushToUser } = require('../../lib/notify');
-const { sqlIstDate } = require('../../lib/time');
+const { istDayStartUtc, addDays } = require('../../lib/time');
 
 const router = express.Router();
+const isYmd = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+
 
 router.get('/orders', (req, res) => {
   const { status, search, deliveryType, paymentStatus, date, from, to, page = 1, pageSize = 25 } = req.query;
@@ -22,8 +24,8 @@ router.get('/orders', (req, res) => {
   if (deliveryType) { where.push('o.delivery_type = ?'); params.push(deliveryType); }
   if (paymentStatus) { where.push('o.payment_status = ?'); params.push(paymentStatus); }
   if (date) { where.push('o.delivery_date = ?'); params.push(date); }
-  if (from) { where.push(`${sqlIstDate('o.created_at')} >= ?`); params.push(from); }
-  if (to) { where.push(`${sqlIstDate('o.created_at')} <= ?`); params.push(to); }
+  if (isYmd(from)) { where.push('o.created_at >= ?'); params.push(istDayStartUtc(from)); }
+  if (isYmd(to)) { where.push('o.created_at < ?'); params.push(istDayStartUtc(addDays(to, 1))); }
   if (search) {
     where.push('(o.order_no LIKE ? OR o.contact_name LIKE ? OR o.contact_mobile LIKE ?)');
     const s = `%${search}%`;

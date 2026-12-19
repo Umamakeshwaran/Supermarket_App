@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { api } from '../api';
+import { api, peek } from '../api';
 import { Button, CartBar, Empty, ErrorNote, Loading, ProductCard } from '../components/ui';
 import { colors, font, radius, shadow } from '../theme';
 
@@ -49,6 +49,7 @@ export default function ProductListScreen({ navigation, route }) {
 
   useFocusEffect(
     useCallback(() => {
+      if (peek('/categories')) setCategories(peek('/categories').categories);
       api('/categories').then((d) => setCategories(d.categories)).catch(() => {});
     }, [])
   );
@@ -68,8 +69,11 @@ export default function ProductListScreen({ navigation, route }) {
     if (filters.min) q.set('minPrice', filters.min);
     if (filters.max) q.set('maxPrice', filters.max);
     q.set('sort', filters.sort);
+    const path = `/products?${q}`;
+    const saved = peek(path);
+    if (saved) setProducts(saved.products); // instant, then refreshed below
     try {
-      const d = await api(`/products?${q}`);
+      const d = await api(path);
       setProducts(d.products);
       setError('');
     } catch (e) {
@@ -137,6 +141,11 @@ export default function ProductListScreen({ navigation, route }) {
           columnWrapperStyle={{ gap: 12, paddingHorizontal: 16 }}
           contentContainerStyle={{ gap: 12, paddingBottom: 110 }}
           keyboardShouldPersistTaps="handled"
+          // Render (and fetch photos for) only what's on screen plus a little ahead.
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          removeClippedSubviews
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
           renderItem={({ item }) => (
             <View style={{ flex: 1, maxWidth: '50%' }}>

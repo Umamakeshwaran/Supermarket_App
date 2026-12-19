@@ -1,7 +1,7 @@
 // Images uploaded through the admin are stored as relative paths ("/uploads/abc.jpg").
 // - Responses: relative paths become absolute URLs using the host the client actually connected to
 //   (http://192.168.0.11:4000 from a phone on Wi-Fi, https://api.example.in in production behind a proxy),
-//   so every device gets a link it can reach.
+//   so every device gets a link it can reach. Done with a JSON.stringify replacer: no copy of the response.
 // - Requests: absolute links that point at this server's own /uploads/ folder are stored back as relative paths.
 const config = require('../config');
 
@@ -33,8 +33,12 @@ function absoluteImageUrls(req, res, next) {
   const host = req.get('host');
   if (req.body && typeof req.body === 'object') req.body = walk(req.body, (v) => toRelative(v, host));
   const base = `${req.protocol}://${host}`;
-  const json = res.json.bind(res);
-  res.json = (body) => json(walk(body, (v) => (v.startsWith('/uploads/') ? base + v : v)));
+  const replacer = (key, value) =>
+    IMAGE_KEYS.has(key) && typeof value === 'string' && value.startsWith('/uploads/') ? base + value : value;
+  res.json = (body) => {
+    if (!res.get('Content-Type')) res.type('json');
+    return res.send(JSON.stringify(body, replacer));
+  };
   next();
 }
 

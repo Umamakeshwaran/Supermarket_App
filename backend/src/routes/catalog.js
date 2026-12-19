@@ -2,11 +2,16 @@ const express = require('express');
 const { q, getSettings } = require('../db');
 const fmt = require('../lib/format');
 const { immediateAvailability, regularSchedule } = require('../lib/delivery');
+const { cached } = require('../lib/cache');
 
 const router = express.Router();
 
+// Rarely-changing responses: let clients reuse their copy but check back each time (cheap 304 via ETag).
+const revalidate = (res) => res.set('Cache-Control', 'no-cache');
+
 router.get('/store', (req, res) => {
   const s = getSettings();
+  revalidate(res);
   res.json({
     name: s.store_name,
     phone: s.store_phone,
@@ -22,10 +27,13 @@ router.get('/store', (req, res) => {
 });
 
 router.get('/categories', (req, res) => {
-  const rows = q.all(
-    `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.is_active = 1) AS product_count
-       FROM categories c WHERE c.is_active = 1 ORDER BY c.sort_order, c.name`
-  );
+  revalidate(res);
+  const rows = cached('public:categories', ['catalog'], () => q.all(
+    `SELECT c.*, COALESCE(pc.n, 0) AS product_count
+       FROM categories c
+       LEFT JOIN (SELECT category_id, COUNT(*) AS n FROM products WHERE is_active = 1 GROUP BY category_id) pc ON pc.category_id = c.id
+      WHERE c.is_active = 1 ORDER BY c.sort_order, c.name`
+  ));
   res.json({ categories: rows.map(fmt.category) });
 });
 
@@ -82,7 +90,8 @@ router.get('/products/:id', (req, res) => {
 });
 
 router.get('/offers', (req, res) => {
-  const rows = q.all('SELECT * FROM offers WHERE is_active = 1 ORDER BY sort_order, id');
+  revalidate(res);
+  const rows = cached('public:offers', ['catalog'], () => q.all('SELECT * FROM offers WHERE is_active = 1 ORDER BY sort_order, id'));
   res.json({
     offers: rows.map((o) => ({
       id: o.id, title: o.title, subtitle: o.subtitle, badge: o.badge, color: o.color, emoji: o.emoji,

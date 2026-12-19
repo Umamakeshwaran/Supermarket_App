@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, session } from '../api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { api, clearApiCache, session, warmCache } from '../api';
 import { registerForPush } from '../notifications';
 
 const AuthContext = createContext(null);
+const USER_KEY = 'fm_user';
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }) {
@@ -17,7 +19,15 @@ export function AuthProvider({ children }) {
     }
     await session.set(null);
     setUser(null);
+    clearApiCache().catch(() => {});
   }, []);
+
+  // Keep a copy of the signed-in user on the phone so the next app start can open instantly.
+  useEffect(() => {
+    if (!ready) return;
+    if (user) AsyncStorage.setItem(USER_KEY, JSON.stringify(user)).catch(() => {});
+    else AsyncStorage.removeItem(USER_KEY).catch(() => {});
+  }, [user, ready]);
 
   useEffect(() => {
     session.onUnauthorized(() => {
@@ -25,7 +35,17 @@ export function AuthProvider({ children }) {
       setUser(null);
     });
     (async () => {
-      if (await session.load()) {
+      const [token, saved] = await Promise.all([session.load(), AsyncStorage.getItem(USER_KEY), warmCache()]);
+      if (token && saved) {
+        // Optimistic start: open the app with the saved profile, confirm with the server in the background.
+        setUser(JSON.parse(saved));
+        setReady(true);
+        api('/auth/me')
+          .then((d) => { setUser(d.user); registerForPush(); })
+          .catch(async (e) => { if (e.status === 401) { await session.set(null); setUser(null); } });
+        return;
+      }
+      if (token) {
         try {
           const d = await api('/auth/me');
           setUser(d.user);

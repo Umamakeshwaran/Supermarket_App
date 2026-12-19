@@ -67,3 +67,28 @@ export const STATUS = {
   DELIVERED: { label: 'Delivered', tone: 'green' },
   CANCELLED: { label: 'Cancelled', tone: 'red' },
 };
+
+/**
+ * Optimistic update: change the screen right away, then confirm with the server.
+ * If the server refuses, the previous data is put back and the error is re-thrown for a toast.
+ *   await optimistic(setData, (d) => ({ ...d, done: true }), () => api('/thing', { method: 'PATCH' }));
+ */
+export async function optimistic(setData, update, request) {
+  let before;
+  setData((d) => {
+    before = d;
+    return d == null ? d : update(d);
+  });
+  try {
+    return await request();
+  } catch (e) {
+    setData(before);
+    throw e;
+  }
+}
+
+/** Same rule the API uses, so a stock change can be shown before the server confirms it. */
+export function withStock(p, stock) {
+  const stockStatus = stock <= 0 ? 'OUT_OF_STOCK' : stock <= p.lowStockThreshold ? 'LOW_STOCK' : 'IN_STOCK';
+  return { ...p, stock, stockStatus };
+}

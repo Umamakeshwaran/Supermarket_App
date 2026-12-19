@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, inr, dateLabel, todayIST, STATUS } from '../api';
+import { api, inr, dateLabel, optimistic, todayIST, STATUS } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, StatusBadge, PayBadge, Empty } from '../components/ui';
 import { useApp } from '../App';
 
@@ -21,9 +21,16 @@ export default function Delivery() {
   const advance = async (o) => {
     const next = NEXT[o.status];
     try {
-      await api(`/admin/orders/${o.id}/status`, { method: 'PATCH', body: { status: next } });
+      // Delivered orders leave the board; others move to their next column right away.
+      await optimistic(
+        board.setData,
+        (d) => ({
+          ...d,
+          orders: next === 'DELIVERED' ? d.orders.filter((x) => x.id !== o.id) : d.orders.map((x) => (x.id === o.id ? { ...x, status: next } : x)),
+        }),
+        () => api(`/admin/orders/${o.id}/status`, { method: 'PATCH', body: { status: next } })
+      );
       toast(`${o.orderNo} → ${STATUS[next].label}`, 'success');
-      board.reload();
     } catch (e) {
       toast(e.message, 'danger');
     }

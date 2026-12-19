@@ -1,20 +1,27 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, inr, dt } from '../api';
+import { api, inr, dt, optimistic } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, StatusBadge, PayBadge, Empty } from '../components/ui';
 import { useApp } from '../App';
 
 function CustomerDetail({ id, onClose }) {
-  const { data, loading, reload } = useApi(`/admin/customers/${id}`);
+  const { data, loading, reload, setData } = useApi(`/admin/customers/${id}`);
   const navigate = useNavigate();
   const { toast } = useApp();
   if (loading && !data) return <Modal title="Customer" onClose={onClose}><Loader /></Modal>;
   const { customer: c, orders } = data;
   const a = c.address;
   const toggle = async () => {
-    await api(`/admin/customers/${c.id}`, { method: 'PATCH', body: { isActive: !c.isActive } });
-    toast(c.isActive ? 'Account disabled' : 'Account enabled', 'success');
-    reload();
+    try {
+      await optimistic(
+        setData,
+        (d) => ({ ...d, customer: { ...d.customer, isActive: !c.isActive } }),
+        () => api(`/admin/customers/${c.id}`, { method: 'PATCH', body: { isActive: !c.isActive } })
+      );
+      toast(c.isActive ? 'Account disabled' : 'Account enabled', 'success');
+    } catch (e) {
+      toast(e.message, 'danger');
+    }
   };
   return (
     <Modal title={c.name} onClose={onClose} wide>

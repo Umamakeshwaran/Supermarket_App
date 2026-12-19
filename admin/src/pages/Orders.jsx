@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, inr, dt, dateLabel, STATUS } from '../api';
+import { api, inr, dt, dateLabel, optimistic, STATUS } from '../api';
 import { useApi, Loader, ErrorBox, StatusBadge, PayBadge, PageHead, Modal, Field, Thumb, Empty } from '../components/ui';
 import { useApp } from '../App';
 
 const TABS = ['', 'PENDING', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
 
 export function OrderDetail({ id, onClose, onChanged }) {
-  const { data, error, loading, reload } = useApi(`/admin/orders/${id}`);
+  const { data, error, loading, reload, setData } = useApi(`/admin/orders/${id}`);
   const { toast, onLive } = useApp();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -21,13 +21,17 @@ export function OrderDetail({ id, onClose, onChanged }) {
     if (data) setPayMethod(data.order.paymentMethod || data.order.paymentPreference);
   }, [data]);
 
-  const act = async (fn, msg) => {
+  // `patch` (optional) is shown immediately; the server's answer then replaces it, or it is rolled back.
+  const act = async (fn, msg, patch) => {
     setBusy(true);
     try {
-      await fn();
+      const res = patch
+        ? await optimistic(setData, (d) => ({ ...d, order: { ...d.order, ...patch }, allowedNext: [] }), fn)
+        : await fn();
+      if (res && res.order) setData((d) => ({ ...d, order: res.order }));
       toast(msg, 'success');
       setNote('');
-      await reload();
+      reload(); // refresh allowed next steps and the timeline in the background
       onChanged && onChanged();
     } catch (e) {
       toast(e.message, 'danger');
@@ -41,7 +45,7 @@ export function OrderDetail({ id, onClose, onChanged }) {
   const { order: o, customer, allowedNext } = data;
   const setStatus = (status) => {
     if (status === 'CANCELLED' && !window.confirm('Cancel this order? Stock will be returned to inventory.')) return;
-    act(() => api(`/admin/orders/${o.id}/status`, { method: 'PATCH', body: { status, note: note || undefined } }), `Marked ${STATUS[status].label}`);
+    act(() => api(`/admin/orders/${o.id}/status`, { method: 'PATCH', body: { status, note: note || undefined } }), `Marked ${STATUS[status].label}`, { status });
   };
   const a = o.address;
 
@@ -143,7 +147,7 @@ export function OrderDetail({ id, onClose, onChanged }) {
           {o.paymentStatus === 'PAID' ? (
             <div className="row wrap">
               <span>✅ Received <strong>{inr(o.total)}</strong> via <strong>{o.paymentMethod}</strong>{o.paymentReference && ` (ref ${o.paymentReference})`} on {dt(o.paidAt)}</span>
-              <button className="btn ghost sm" disabled={busy} onClick={() => act(() => api(`/admin/orders/${o.id}/payment`, { method: 'PATCH', body: { paymentStatus: 'PENDING' } }), 'Payment marked pending')}>Undo</button>
+              <button className="btn ghost sm" disabled={busy} onClick={() => act(() => api(`/admin/orders/${o.id}/payment`, { method: 'PATCH', body: { paymentStatus: 'PENDING' } }), 'Payment marked pending', { paymentStatus: 'PENDING', paymentMethod: null, paidAt: null })}>Undo</button>
             </div>
           ) : (
             <div className="row wrap">
@@ -153,7 +157,7 @@ export function OrderDetail({ id, onClose, onChanged }) {
                 <option value="UPI">UPI</option>
               </select>
               {payMethod === 'UPI' && <input placeholder="UPI txn ref (optional)" value={payRef} onChange={(e) => setPayRef(e.target.value)} />}
-              <button className="btn success" disabled={busy} onClick={() => act(() => api(`/admin/orders/${o.id}/payment`, { method: 'PATCH', body: { paymentStatus: 'PAID', paymentMethod: payMethod, reference: payRef || undefined } }), 'Marked as paid')}>
+              <button className="btn success" disabled={busy} onClick={() => act(() => api(`/admin/orders/${o.id}/payment`, { method: 'PATCH', body: { paymentStatus: 'PAID', paymentMethod: payMethod, reference: payRef || undefined } }), 'Marked as paid', { paymentStatus: 'PAID', paymentMethod: payMethod, paymentReference: payRef || null, paidAt: new Date().toISOString() })}>
                 Mark as Paid
               </button>
             </div>

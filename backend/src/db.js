@@ -9,6 +9,8 @@ fs.mkdirSync(config.uploadDir, { recursive: true });
 
 const db = new DatabaseSync(config.dbFile);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+// WAL + NORMAL is crash-safe and avoids an fsync on every commit; keep more pages and temp tables in memory.
+db.exec('PRAGMA synchronous = NORMAL; PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY;');
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS admins (
@@ -122,9 +124,9 @@ CREATE TABLE IF NOT EXISTS orders (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
-CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
-CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
-CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_user_created ON orders(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_created_report ON orders(created_at, status, total, payment_status, payment_method, delivery_charge, delivery_type);
 
 CREATE TABLE IF NOT EXISTS order_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,7 +141,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   quantity INTEGER NOT NULL,
   line_total REAL NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_order_cover ON order_items(order_id, product_id, name, quantity, line_total);
 
 CREATE TABLE IF NOT EXISTS order_status_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -159,7 +161,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   stock_after INTEGER NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
-CREATE INDEX IF NOT EXISTS idx_stock_mov_product ON stock_movements(product_id);
+CREATE INDEX IF NOT EXISTS idx_stock_mov_product_created ON stock_movements(product_id, created_at);
 
 CREATE TABLE IF NOT EXISTS admin_notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -179,6 +181,35 @@ CREATE TABLE IF NOT EXISTS settings (
 `;
 
 db.exec(SCHEMA);
+
+// ---------- Indexes for the columns we filter, join and sort by ----------
+db.exec(`
+DROP INDEX IF EXISTS idx_orders_user;          -- replaced by idx_orders_user_created
+DROP INDEX IF EXISTS idx_orders_status;        -- replaced by idx_orders_status_created
+DROP INDEX IF EXISTS idx_stock_mov_product;    -- replaced by idx_stock_mov_product_created
+DROP INDEX IF EXISTS idx_order_items_order;    -- replaced by idx_order_items_order_cover (covers order lines in reports)
+DROP INDEX IF EXISTS idx_orders_created;       -- replaced by idx_orders_created_report (covers the sales reports)
+-- Orders: delivery board, slot capacity, payment filters
+CREATE INDEX IF NOT EXISTS idx_orders_delivery_date ON orders(delivery_date, status);
+CREATE INDEX IF NOT EXISTS idx_orders_payment ON orders(payment_status, status);
+-- Order detail timeline (was a full table scan)
+CREATE INDEX IF NOT EXISTS idx_order_history_order ON order_status_history(order_id);
+-- Stock movements: 30-day inventory report
+CREATE INDEX IF NOT EXISTS idx_stock_mov_created ON stock_movements(created_at, reason);
+-- Products: storefront filters and sorts
+CREATE INDEX IF NOT EXISTS idx_products_active_category ON products(is_active, category_id, name);
+CREATE INDEX IF NOT EXISTS idx_products_active_featured ON products(is_active, is_featured, name);
+CREATE INDEX IF NOT EXISTS idx_products_active_price ON products(is_active, price);
+CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
+CREATE INDEX IF NOT EXISTS idx_products_stock ON products(stock);
+-- Customers list sort; categories and offers ordering
+CREATE INDEX IF NOT EXISTS idx_users_created ON users(created_at);
+CREATE INDEX IF NOT EXISTS idx_categories_sort ON categories(is_active, sort_order, name);
+CREATE INDEX IF NOT EXISTS idx_offers_sort ON offers(is_active, sort_order);
+-- Notifications: unread count
+CREATE INDEX IF NOT EXISTS idx_admin_notif_unread ON admin_notifications(is_read);
+`);
+db.exec('PRAGMA optimize');
 
 // Older uploads were saved as absolute URLs (e.g. http://localhost:4000/uploads/x.jpg), which phones can't reach.
 // Store links to this server's own uploads as relative paths (external image URLs are left alone).
@@ -234,15 +265,32 @@ function p(v) {
   return v;
 }
 
+// Prepared statements are cached by SQL text, so each query is compiled once instead of on every call.
+const stmtCache = new Map();
+function stmt(sql) {
+  let s = stmtCache.get(sql);
+  if (!s) {
+    s = db.prepare(sql);
+    if (stmtCache.size > 500) stmtCache.clear(); // dynamic SQL (IN lists, filters) can't grow it without bound
+    stmtCache.set(sql, s);
+  }
+  return s;
+}
+
 const q = {
-  get: (sql, ...args) => db.prepare(sql).get(...args.map(p)),
-  all: (sql, ...args) => db.prepare(sql).all(...args.map(p)),
-  run: (sql, ...args) => db.prepare(sql).run(...args.map(p)),
+  get: (sql, ...args) => stmt(sql).get(...args.map(p)),
+  all: (sql, ...args) => stmt(sql).all(...args.map(p)),
+  run: (sql, ...args) => stmt(sql).run(...args.map(p)),
 };
 
+// Settings are read on almost every request (quotes, delivery options, store info) but change rarely,
+// so they are cached until the admin saves Settings. Callers get a copy they may modify safely.
 function getSettings() {
-  const rows = q.all('SELECT key, value FROM settings');
-  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const { cached } = require('./lib/cache');
+  const s = cached('settings', ['settings'], () =>
+    Object.fromEntries(q.all('SELECT key, value FROM settings').map((r) => [r.key, r.value]))
+  );
+  return { ...s };
 }
 
 module.exports = { db, q, tx, p, getSettings, DEFAULT_SETTINGS };

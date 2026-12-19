@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, inr, dt } from '../api';
+import { api, inr, dt, optimistic, withStock } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Thumb, StockBadge, Empty } from '../components/ui';
 import { useApp } from '../App';
 
@@ -15,20 +15,23 @@ export default function Inventory() {
   const q = new URLSearchParams();
   if (stock) q.set('stock', stock);
   if (search) q.set('search', search);
-  const { data, error, loading, reload } = useApi(`/admin/products?${q}`);
+  const { data, error, loading, reload, setData } = useApi(`/admin/products?${q}`);
   const log = useApi(showLog ? '/admin/inventory/movements' : null);
   const { toast } = useApp();
 
   const submit = async (e) => {
     e.preventDefault();
+    const { product, mode } = adjust;
+    const n = Number(adjust.quantity);
+    const target = mode === 'add' ? product.stock + n : mode === 'remove' ? product.stock - n : n;
+    setAdjust(null);
     try {
-      await api(`/admin/inventory/${adjust.product.id}/adjust`, {
-        method: 'POST',
-        body: { mode: adjust.mode, quantity: Number(adjust.quantity), note: adjust.note || undefined },
-      });
+      await optimistic(
+        setData,
+        (d) => ({ ...d, products: d.products.map((x) => (x.id === product.id ? withStock(x, target) : x)) }),
+        () => api(`/admin/inventory/${product.id}/adjust`, { method: 'POST', body: { mode, quantity: n, note: adjust.note || undefined } })
+      );
       toast('Stock updated', 'success');
-      setAdjust(null);
-      reload();
     } catch (err) {
       toast(err.message, 'danger');
     }
@@ -36,8 +39,11 @@ export default function Inventory() {
 
   const quickAdd = async (p, n) => {
     try {
-      await api(`/admin/inventory/${p.id}/adjust`, { method: 'POST', body: { mode: 'add', quantity: n, note: 'Quick restock' } });
-      reload();
+      await optimistic(
+        setData,
+        (d) => ({ ...d, products: d.products.map((x) => (x.id === p.id ? withStock(x, x.stock + n) : x)) }),
+        () => api(`/admin/inventory/${p.id}/adjust`, { method: 'POST', body: { mode: 'add', quantity: n, note: 'Quick restock' } })
+      );
     } catch (err) {
       toast(err.message, 'danger');
     }

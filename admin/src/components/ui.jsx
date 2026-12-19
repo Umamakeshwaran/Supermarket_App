@@ -114,7 +114,7 @@ export function Thumb({ imageUrl, emoji, size = 40 }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="thumb" style={{ width: size, height: size, fontSize: size * 0.55 }}>
-      {imageUrl && !failed ? <img src={imageUrl} alt="" onError={() => setFailed(true)} /> : emoji || '🛒'}
+      {imageUrl && !failed ? <img src={imageUrl} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /> : emoji || '🛒'}
     </div>
   );
 }

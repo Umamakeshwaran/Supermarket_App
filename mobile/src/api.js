@@ -47,6 +47,47 @@ export class ApiError extends Error {
   }
 }
 
+// ---------- Instant screens: stale-while-revalidate cache ----------
+// Catalogue responses (categories, offers, store info, product lists) are kept in memory and on the
+// phone. Screens show the saved copy immediately via peek(), then refresh from the server.
+const CACHE_PREFIX = 'apicache:';
+const CACHEABLE = [/^\/categories$/, /^\/offers$/, /^\/store$/, /^\/products\?/];
+const MAX_PERSISTED = 40;
+const memory = new Map();
+
+/** Last saved response for a GET path, or undefined. */
+export function peek(path) {
+  return memory.get(path);
+}
+
+/** Load saved responses from the phone into memory (call once at startup). */
+export async function warmCache() {
+  try {
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(CACHE_PREFIX));
+    for (const [k, v] of await AsyncStorage.multiGet(keys)) {
+      if (v) memory.set(k.slice(CACHE_PREFIX.length), JSON.parse(v));
+    }
+  } catch {
+    // a broken cache only means a slower first screen
+  }
+}
+
+function remember(path, data) {
+  memory.set(path, data);
+  if (memory.size > MAX_PERSISTED) {
+    const oldest = memory.keys().next().value;
+    memory.delete(oldest);
+    AsyncStorage.removeItem(CACHE_PREFIX + oldest).catch(() => {});
+  }
+  AsyncStorage.setItem(CACHE_PREFIX + path, JSON.stringify(data)).catch(() => {});
+}
+
+export async function clearApiCache() {
+  memory.clear();
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(CACHE_PREFIX));
+  await AsyncStorage.multiRemove(keys);
+}
+
 export async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
@@ -65,5 +106,6 @@ export async function api(path, { method = 'GET', body } = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && token && !path.startsWith('/auth/login')) onUnauthorized();
   if (!res.ok) throw new ApiError(data.error || 'Something went wrong', res.status, data.details);
+  if (method === 'GET' && CACHEABLE.some((re) => re.test(path))) remember(path, data);
   return data;
 }

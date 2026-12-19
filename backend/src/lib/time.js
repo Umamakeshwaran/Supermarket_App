@@ -27,7 +27,21 @@ function addDays(ymd, n) {
   return d.toISOString().slice(0, 10);
 }
 
-/** SQL expression converting a UTC ISO column to an IST date string */
+/** SQL expression converting a UTC ISO column to an IST date string (use for GROUP BY, not WHERE). */
 const sqlIstDate = (col) => `date(${col}, '+330 minutes')`;
 
-module.exports = { nowIST, istDate, istMinutes, hhmmToMinutes, addDays, sqlIstDate };
+/** UTC ISO timestamp of IST midnight at the start of the given YYYY-MM-DD. */
+function istDayStartUtc(ymd) {
+  return new Date(`${ymd}T00:00:00.000+05:30`).toISOString();
+}
+
+/**
+ * [startUtc, endUtc) covering IST dates from..to inclusive. Filtering with
+ * `created_at >= ? AND created_at < ?` can use an index on created_at;
+ * wrapping the column in date(...) cannot.
+ */
+function istRangeUtc(from, to) {
+  return [istDayStartUtc(from), istDayStartUtc(addDays(to, 1))];
+}
+
+module.exports = { nowIST, istDate, istMinutes, hhmmToMinutes, addDays, sqlIstDate, istDayStartUtc, istRangeUtc };

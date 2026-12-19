@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, optimistic } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field } from '../components/ui';
 import { useApp } from '../App';
 import { ImageInput } from './Products';
@@ -7,7 +7,7 @@ import { ImageInput } from './Products';
 const EMPTY = { name: '', emoji: '', color: '#E3F6E5', imageUrl: '', sortOrder: 0, isActive: true };
 
 export default function Categories() {
-  const { data, error, loading, reload } = useApi('/admin/categories');
+  const { data, error, loading, reload, setData } = useApi('/admin/categories');
   const [edit, setEdit] = useState(null);
   const [busy, setBusy] = useState(false);
   const { toast } = useApp();
@@ -32,9 +32,12 @@ export default function Categories() {
   const remove = async (c) => {
     if (!window.confirm(`Delete category "${c.name}"?`)) return;
     try {
-      await api(`/admin/categories/${c.id}`, { method: 'DELETE' });
+      await optimistic(
+        setData,
+        (d) => ({ ...d, categories: d.categories.filter((x) => x.id !== c.id) }),
+        () => api(`/admin/categories/${c.id}`, { method: 'DELETE' })
+      );
       toast('Category deleted', 'success');
-      reload();
     } catch (err) {
       toast(err.message, 'danger');
     }
@@ -50,7 +53,7 @@ export default function Categories() {
         <div className="cat-grid">
           {data.categories.map((c) => (
             <div key={c.id} className={`card cat-card ${c.isActive ? '' : 'inactive'}`} style={{ background: c.color || undefined }}>
-              <div className="cat-emoji">{c.imageUrl ? <img src={c.imageUrl} alt="" /> : c.emoji || '🗂️'}</div>
+              <div className="cat-emoji">{c.imageUrl ? <img src={c.imageUrl} alt="" loading="lazy" decoding="async" /> : c.emoji || '🗂️'}</div>
               <strong>{c.name}</strong>
               <small>{c.productCount} products{c.isActive ? '' : ' · hidden'}</small>
               <div className="row">

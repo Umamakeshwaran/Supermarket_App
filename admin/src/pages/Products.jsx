@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, inr } from '../api';
+import { api, inr, optimistic } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Thumb, StockBadge, Empty } from '../components/ui';
 import { useApp } from '../App';
 
@@ -114,16 +114,20 @@ export default function Products() {
   const q = new URLSearchParams();
   if (search) q.set('search', search);
   if (category) q.set('category', category);
-  const { data, error, loading, reload } = useApi(`/admin/products?${q}`);
+  const { data, error, loading, reload, setData } = useApi(`/admin/products?${q}`);
   const cats = useApi('/admin/categories');
   const { toast } = useApp();
 
   const remove = async (p) => {
     if (!window.confirm(`Remove "${p.name}"?`)) return;
     try {
-      const d = await api(`/admin/products/${p.id}`, { method: 'DELETE' });
+      const d = await optimistic(
+        setData,
+        (x) => ({ ...x, products: x.products.filter((y) => y.id !== p.id) }),
+        () => api(`/admin/products/${p.id}`, { method: 'DELETE' })
+      );
       toast(d.archived ? d.message : 'Product deleted', 'success');
-      reload();
+      if (d.archived) reload(); // archived products stay in the list as hidden
     } catch (e) {
       toast(e.message, 'danger');
     }

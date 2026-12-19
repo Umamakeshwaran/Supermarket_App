@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
 import { colors, font, inr, radius, shadow, STATUS } from '../theme';
 import { useCart } from '../context/CartContext';
 
@@ -69,12 +70,27 @@ export function Input({ label, error, style, right, ...props }) {
   );
 }
 
+/**
+ * Product photo. expo-image keeps photos in memory and on disk (no re-download when you come back),
+ * decodes them at the size shown instead of full resolution, and fades them in.
+ * Images are only fetched once the card is rendered: lists render on demand, and Home's lower
+ * sections wait for LazyView (below), so photos below the fold load as you scroll to them.
+ */
 export function ProductImage({ product, size = 90, style }) {
   const [failed, setFailed] = useState(false);
   return (
     <View style={[styles.imgBox, { width: size, height: size, borderRadius: size * 0.22 }, style]}>
       {product.imageUrl && !failed ? (
-        <Image source={{ uri: product.imageUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" onError={() => setFailed(true)} />
+        <Image
+          source={{ uri: product.imageUrl }}
+          style={{ width: '100%', height: '100%' }}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={150}
+          recyclingKey={String(product.id ?? product.imageUrl)}
+          onError={() => setFailed(true)}
+          accessibilityIgnoresInvertColors
+        />
       ) : (
         <Text style={{ fontSize: size * 0.55 }}>{product.emoji || '🛒'}</Text>
       )}
@@ -269,3 +285,39 @@ export const styles = StyleSheet.create({
   cartBarTotal: { color: '#fff', fontSize: font.lg, fontWeight: '800' },
   cartBarCta: { color: '#fff', fontSize: font.md, fontWeight: '800' },
 });
+
+// ---------- Lazy rendering below the fold ----------
+// A ScrollView reports how far down the user can see; each LazyView renders its children (and so
+// starts loading their images) only when it comes within one screen of the visible area.
+const LazyContext = createContext(null);
+
+/** Use in a screen: spread `scrollProps` on the ScrollView and wrap it in <LazyProvider value={lazy}>. */
+export function useLazyScroll() {
+  const { height } = useWindowDimensions();
+  const [visibleBottom, setVisibleBottom] = useState(height * 2); // first two screens render at once
+  const onScroll = useCallback(
+    (e) => {
+      const { contentOffset, layoutMeasurement } = e.nativeEvent;
+      const bottom = contentOffset.y + layoutMeasurement.height + height; // look one screen ahead
+      setVisibleBottom((prev) => (bottom > prev + 50 ? bottom : prev)); // only ever grows
+    },
+    [height]
+  );
+  return { visibleBottom, scrollProps: { onScroll, scrollEventThrottle: 100 } };
+}
+
+export const LazyProvider = LazyContext.Provider;
+
+export function LazyView({ children, placeholderHeight = 260, style }) {
+  const lazy = useContext(LazyContext);
+  const [y, setY] = useState(null);
+  const [shown, setShown] = useState(!lazy);
+  useEffect(() => {
+    if (!shown && lazy && y !== null && y < lazy.visibleBottom) setShown(true);
+  }, [shown, lazy, y]);
+  return (
+    <View style={[!shown && { minHeight: placeholderHeight }, style]} onLayout={(e) => y === null && setY(e.nativeEvent.layout.y)}>
+      {shown ? children : null}
+    </View>
+  );
+}

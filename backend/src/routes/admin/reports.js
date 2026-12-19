@@ -1,10 +1,12 @@
 // Admin: daily / weekly / monthly sales and inventory reports (+ CSV export).
 const express = require('express');
 const { q } = require('../../db');
-const { istDate, addDays, sqlIstDate } = require('../../lib/time');
+const { istDate, addDays, sqlIstDate, istRangeUtc } = require('../../lib/time');
 const fmt = require('../../lib/format');
 
 const router = express.Router();
+const isYmd = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+
 
 function bucketExpr(period) {
   const d = sqlIstDate('o.created_at');
@@ -31,10 +33,11 @@ function toCsv(rows) {
 router.get('/reports/sales', (req, res) => {
   const period = ['daily', 'weekly', 'monthly'].includes(req.query.period) ? req.query.period : 'daily';
   const [defFrom, defTo] = defaultRange(period);
-  const from = req.query.from || defFrom;
-  const to = req.query.to || defTo;
+  const from = isYmd(req.query.from) ? req.query.from : defFrom;
+  const to = isYmd(req.query.to) ? req.query.to : defTo;
   const b = bucketExpr(period);
-  const range = `${sqlIstDate('o.created_at')} BETWEEN ? AND ?`;
+  const range = 'o.created_at >= ? AND o.created_at < ?'; // index-friendly; see istRangeUtc
+  const [fromUtc, toUtc] = istRangeUtc(from, to);
 
   const series = q.all(
     `SELECT ${b} AS period,
@@ -47,7 +50,7 @@ router.get('/reports/sales', (req, res) => {
             SUM(CASE WHEN o.status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled,
             SUM(CASE WHEN o.status != 'CANCELLED' THEN o.delivery_charge ELSE 0 END) AS delivery_charges
        FROM orders o WHERE ${range} GROUP BY period ORDER BY period`,
-    from, to
+    fromUtc, toUtc
   ).map((r) => ({ ...r, avg_order_value: r.orders - r.cancelled > 0 ? Math.round((r.gross_sales / (r.orders - r.cancelled)) * 100) / 100 : 0 }));
 
   const summary = q.get(
@@ -59,25 +62,33 @@ router.get('/reports/sales', (req, res) => {
             COALESCE(SUM(CASE WHEN o.delivery_type = 'IMMEDIATE' THEN 1 END),0) AS immediate_orders,
             COALESCE(SUM(CASE WHEN o.delivery_type = 'REGULAR' THEN 1 END),0) AS regular_orders
        FROM orders o WHERE ${range}`,
-    from, to
+    fromUtc, toUtc
   );
 
-  const topProducts = q.all(
-    `SELECT oi.product_id, oi.name, SUM(oi.quantity) AS quantity, SUM(oi.line_total) AS revenue
-       FROM order_items oi JOIN orders o ON o.id = oi.order_id
-      WHERE o.status != 'CANCELLED' AND ${range}
-      GROUP BY oi.product_id, oi.name ORDER BY revenue DESC LIMIT 10`,
-    from, to
-  );
-
-  const byCategory = q.all(
-    `SELECT COALESCE(c.name, 'Uncategorised') AS category, SUM(oi.quantity) AS quantity, SUM(oi.line_total) AS revenue
+  // One pass over the order lines, grouped by product; top products and category totals are both
+  // derived from it (was two separate scans of the same rows).
+  const perProduct = q.all(
+    `SELECT oi.product_id, oi.name, COALESCE(c.name, 'Uncategorised') AS category,
+            SUM(oi.quantity) AS quantity, SUM(oi.line_total) AS revenue
        FROM order_items oi JOIN orders o ON o.id = oi.order_id
        LEFT JOIN products p ON p.id = oi.product_id LEFT JOIN categories c ON c.id = p.category_id
       WHERE o.status != 'CANCELLED' AND ${range}
-      GROUP BY category ORDER BY revenue DESC`,
-    from, to
+      GROUP BY oi.product_id, oi.name`,
+    fromUtc, toUtc
   );
+  const round2 = (n) => Math.round(n * 100) / 100;
+  const topProducts = [...perProduct]
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 10)
+    .map(({ product_id, name, quantity, revenue }) => ({ product_id, name, quantity, revenue }));
+  const catMap = new Map();
+  for (const r of perProduct) {
+    const c = catMap.get(r.category) || { category: r.category, quantity: 0, revenue: 0 };
+    c.quantity += r.quantity;
+    c.revenue = round2(c.revenue + r.revenue);
+    catMap.set(r.category, c);
+  }
+  const byCategory = [...catMap.values()].sort((a, b) => b.revenue - a.revenue);
 
   if (req.query.format === 'csv') {
     res.setHeader('Content-Type', 'text/csv');
@@ -89,13 +100,21 @@ router.get('/reports/sales', (req, res) => {
 
 router.get('/reports/inventory', (req, res) => {
   const products = q.all(
+    // Movements for the last 30 days are summed once per product (was 2 sub-queries per product).
     `SELECT p.*, c.name AS category_name,
-       (SELECT COALESCE(SUM(-m.change),0) FROM stock_movements m WHERE m.product_id = p.id AND m.reason = 'ORDER'
-          AND m.created_at >= datetime('now','-30 days')) AS sold_30d,
-       (SELECT COALESCE(SUM(m.change),0) FROM stock_movements m WHERE m.product_id = p.id AND m.reason = 'RESTOCK'
-          AND m.created_at >= datetime('now','-30 days')) AS restocked_30d
-     FROM products p LEFT JOIN categories c ON c.id = p.category_id
-     WHERE p.is_active = 1 ORDER BY p.stock ASC`
+       COALESCE(m.sold, 0) AS sold_30d, COALESCE(m.restocked, 0) AS restocked_30d
+     FROM products p
+     LEFT JOIN categories c ON c.id = p.category_id
+     LEFT JOIN (
+       SELECT product_id,
+              SUM(CASE WHEN reason = 'ORDER' THEN -change ELSE 0 END) AS sold,
+              SUM(CASE WHEN reason = 'RESTOCK' THEN change ELSE 0 END) AS restocked
+         FROM stock_movements
+        WHERE created_at >= ? AND reason IN ('ORDER', 'RESTOCK')
+        GROUP BY product_id
+     ) m ON m.product_id = p.id
+     WHERE p.is_active = 1 ORDER BY p.stock ASC`,
+    new Date(Date.now() - 30 * 86400000).toISOString()
   ).map((p) => ({
     ...fmt.product(p),
     sold30d: p.sold_30d,

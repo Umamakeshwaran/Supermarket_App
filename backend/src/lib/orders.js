@@ -52,8 +52,13 @@ function quote(items, deliveryType, settings = getSettings()) {
   }
   const lines = [];
   const problems = [];
+  // One query for the whole cart (was one query per item).
+  const ids = [...merged.keys()];
+  const byId = new Map(
+    q.all(`SELECT * FROM products WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).map((p) => [p.id, p])
+  );
   for (const [id, qty] of merged) {
-    const p = q.get('SELECT * FROM products WHERE id = ?', id);
+    const p = byId.get(id);
     if (!p || !p.is_active) {
       problems.push({ productId: id, message: 'This product is no longer available' });
       continue;
@@ -120,16 +125,33 @@ function loadOrder(id) {
 }
 
 function adjustStock(productId, change, reason, reference) {
-  q.run(
-    `UPDATE products SET stock = stock + ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
-    change, productId
+  return adjustStockMany([{ productId, change }], reason, reference).get(productId);
+}
+
+/**
+ * Apply several stock changes with one UPDATE and one INSERT (instead of 3 queries per product).
+ * changes: [{ productId, change }]. Returns Map(productId -> { id, name, stock, low_stock_threshold }).
+ */
+function adjustStockMany(changes, reason, reference) {
+  const list = changes.filter((c) => c.productId && c.change);
+  if (!list.length) return new Map();
+  const values = list.map(() => '(?, ?)').join(', ');
+  const rows = q.all(
+    `WITH ch(id, delta) AS (VALUES ${values})
+     UPDATE products SET stock = stock + ch.delta, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       FROM ch WHERE products.id = ch.id
+     RETURNING products.id AS id, products.name AS name, products.stock AS stock, products.low_stock_threshold AS low_stock_threshold`,
+    ...list.flatMap((c) => [c.productId, c.change])
   );
-  const p = q.get('SELECT id, name, stock, low_stock_threshold FROM products WHERE id = ?', productId);
-  q.run(
-    'INSERT INTO stock_movements (product_id, change, reason, reference, stock_after) VALUES (?, ?, ?, ?, ?)',
-    productId, change, reason, reference, p.stock
-  );
-  return p;
+  const after = new Map(rows.map((r) => [r.id, r]));
+  const moved = list.filter((c) => after.has(c.productId));
+  if (moved.length) {
+    q.run(
+      `INSERT INTO stock_movements (product_id, change, reason, reference, stock_after) VALUES ${moved.map(() => '(?, ?, ?, ?, ?)').join(', ')}`,
+      ...moved.flatMap((c) => [c.productId, c.change, reason, reference, after.get(c.productId).stock])
+    );
+  }
+  return after;
 }
 
 /** Raise a low/out-of-stock alert when a product crosses its threshold downward. */
@@ -166,6 +188,7 @@ function placeOrder(user, body) {
     city: user.city, state: user.state, pincode: user.pincode,
   };
 
+  const stockAlerts = []; // raised after the transaction commits
   const orderId = tx(() => {
     const qt = quote(body.items, deliveryType, settings);
     if (qt.problems.length) throw new HttpError(409, qt.problems[0].message, qt.problems);
@@ -186,22 +209,25 @@ function placeOrder(user, body) {
       qt.deliveryCharge, qt.total, body.paymentPreference, body.notes
     );
     const id = Number(info.lastInsertRowid);
-    for (const l of qt.lines) {
-      q.run(
-        `INSERT INTO order_items (order_id, product_id, name, unit, image_url, emoji, price, mrp, quantity, line_total)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    // All items in one INSERT and all stock changes in one UPDATE (was 4 queries per item).
+    q.run(
+      `INSERT INTO order_items (order_id, product_id, name, unit, image_url, emoji, price, mrp, quantity, line_total)
+       VALUES ${qt.lines.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+      ...qt.lines.flatMap((l) => [
         id, l.product.id, l.product.name, l.product.unit, l.product.image_url, l.product.emoji,
-        l.product.price, l.product.mrp, l.quantity, l.lineTotal
-      );
-      const after = adjustStock(l.product.id, -l.quantity, 'ORDER', orderNo);
-      stockAlert(l.product.stock, after);
-    }
+        l.product.price, l.product.mrp, l.quantity, l.lineTotal,
+      ])
+    );
+    const after = adjustStockMany(qt.lines.map((l) => ({ productId: l.product.id, change: -l.quantity })), 'ORDER', orderNo);
+    for (const l of qt.lines) stockAlerts.push([l.product.stock, after.get(l.product.id)]);
     q.run(
       'INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)',
       id, 'PENDING', 'Order placed', 'customer'
     );
     return id;
   });
+
+  for (const [before, after] of stockAlerts) if (after) stockAlert(before, after);
 
   const order = loadOrder(orderId);
   const when = order.deliveryType === 'IMMEDIATE'
@@ -240,9 +266,8 @@ function changeStatus(orderId, nextStatus, { actor, note, isCustomer = false } =
     );
     q.run('INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)', orderId, nextStatus, note, actor);
     if (nextStatus === 'CANCELLED') {
-      for (const it of q.all('SELECT product_id, quantity FROM order_items WHERE order_id = ?', orderId)) {
-        if (it.product_id) adjustStock(it.product_id, it.quantity, 'CANCEL', current.order_no);
-      }
+      const items = q.all('SELECT product_id, quantity FROM order_items WHERE order_id = ?', orderId);
+      adjustStockMany(items.map((it) => ({ productId: it.product_id, change: it.quantity })), 'CANCEL', current.order_no);
     }
   });
 
@@ -271,5 +296,5 @@ function changeStatus(orderId, nextStatus, { actor, note, isCustomer = false } =
 
 module.exports = {
   STATUSES, STATUS_LABEL, TRANSITIONS, CUSTOMER_CANCELLABLE,
-  quote, quoteResponse, placeOrder, changeStatus, loadOrder, adjustStock, stockAlert,
+  quote, quoteResponse, placeOrder, changeStatus, loadOrder, adjustStock, adjustStockMany, stockAlert,
 };

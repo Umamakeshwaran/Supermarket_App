@@ -141,10 +141,13 @@ export function OrderDetailScreen({ navigation, route }) {
         style: 'destructive',
         onPress: async () => {
           setBusy(true);
+          const before = order;
+          setOrder({ ...order, status: 'CANCELLED' }); // optimistic
           try {
             const d = await api(`/orders/${id}/cancel`, { method: 'POST', body: { reason: 'Cancelled by customer from app' } });
-            setOrder({ ...order, ...d.order });
+            setOrder({ ...before, ...d.order });
           } catch (e) {
+            setOrder(before);
             Alert.alert('Could not cancel', e.message);
           } finally {
             setBusy(false);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { Button, CartBar, Empty, ErrorNote, Loading, ProductCard } from '../components/ui';
 import { colors, font, radius, shadow } from '../theme';
@@ -46,9 +47,11 @@ export default function ProductListScreen({ navigation, route }) {
     if (params.focus) setTimeout(() => inputRef.current?.focus(), 300);
   }, [params.focus]);
 
-  useEffect(() => {
-    api('/categories').then((d) => setCategories(d.categories)).catch(() => {});
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      api('/categories').then((d) => setCategories(d.categories)).catch(() => {});
+    }, [])
+  );
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 300);
@@ -74,9 +77,12 @@ export default function ProductListScreen({ navigation, route }) {
     }
   }, [debounced, category, filters, params.featured]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Reload whenever the screen comes into view, so admin changes (new products, prices, stock) show up.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   const activeFilterCount = (filters.sort !== 'popular') + filters.inStock + filters.onOffer + !!(filters.min || filters.max);
 

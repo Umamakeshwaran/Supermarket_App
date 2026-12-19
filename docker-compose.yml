@@ -8,7 +8,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "4000:4000"
+      # BIND_ADDR=127.0.0.1 (set by deploy/setup-server.sh) keeps port 4000 private behind Caddy.
+      # Docker publishes ports past the ufw firewall, so binding to localhost is what actually closes it.
+      - "${BIND_ADDR:-0.0.0.0}:4000:4000"
     env_file:
       - ./backend/.env
     environment:

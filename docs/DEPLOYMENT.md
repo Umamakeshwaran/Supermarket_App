@@ -38,7 +38,20 @@ In production, `npm run seed` does **not** create the demo customer, and `seed:r
 
 ---
 
-## Option A: Docker on a VPS (recommended)
+## Quickest: one-command deploy (Ubuntu 24.04 VPS)
+
+1. Create the server with your SSH public key (`~/.ssh/mpmart_deploy.pub`) and point a DNS **A record** (e.g. `api.mpmart.in`) at its IP.
+2. From this repository on your computer (Git Bash on Windows):
+
+   ```bash
+   SERVER=<server-ip> DOMAIN=api.mpmart.in ADMIN_EMAIL=you@example.com ./deploy/deploy.sh
+   ```
+
+It copies the committed code, installs Docker and Caddy, opens only ports 22/80/443, creates a production
+`.env` with a random JWT secret and admin password (printed once), starts the app on HTTPS and schedules a
+daily backup (`deploy/backup.sh`, last 14 kept in `/var/backups/mpmart`). Run the same command again to update.
+
+## Option A: Docker on a VPS (manual steps)
 
 Works on any Ubuntu VPS (AWS Lightsail, DigitalOcean, Hetzner, Hostinger, AWS EC2 Mumbai region, etc.). 1 vCPU / 1 GB RAM is enough to start.
 

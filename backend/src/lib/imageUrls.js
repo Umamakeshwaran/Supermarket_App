@@ -29,10 +29,19 @@ function walk(value, fn) {
   return value;
 }
 
+// A real PUBLIC_URL (not localhost) wins: behind some proxies the server only sees an internal Host
+// such as 127.0.0.1:4000. Otherwise (local development) use the address the device connected to,
+// so a phone on Wi-Fi gets http://192.168.x.x:4000.
+const PUBLIC_IS_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(config.publicUrl);
+function imageBase(req) {
+  if (!PUBLIC_IS_LOCAL) return config.publicUrl;
+  return `${req.protocol}://${req.get('x-forwarded-host') || req.get('host')}`;
+}
+
 function absoluteImageUrls(req, res, next) {
   const host = req.get('host');
   if (req.body && typeof req.body === 'object') req.body = walk(req.body, (v) => toRelative(v, host));
-  const base = `${req.protocol}://${host}`;
+  const base = imageBase(req);
   const replacer = (key, value) =>
     IMAGE_KEYS.has(key) && typeof value === 'string' && value.startsWith('/uploads/') ? base + value : value;
   res.json = (body) => {

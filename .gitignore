@@ -24,3 +24,6 @@ secrets/
 google-services.json
 GoogleService-Info.plist
 play-service-account*.json
+
+# Server credentials saved locally by deploy steps (never commit)
+*.local.txt

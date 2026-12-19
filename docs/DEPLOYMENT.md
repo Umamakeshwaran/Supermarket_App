@@ -1,6 +1,6 @@
 # Deployment Guide: Backend API + Admin Dashboard
 
-The mobile apps talk to **one public HTTPS URL** (for example `https://api.freshmart.in`). The same server also hosts the admin dashboard, the privacy policy (`/privacy`) and the account-deletion page (`/account-deletion`), both of which the app stores require.
+The mobile apps talk to **one public HTTPS URL** (for example `https://api.mpmart.in`). The same server also hosts the admin dashboard, the privacy policy (`/privacy`) and the account-deletion page (`/account-deletion`), both of which the app stores require.
 
 > The API **must** be on HTTPS before you publish the mobile apps. iOS blocks plain-HTTP calls by default, and Android blocks them for modern target SDKs.
 
@@ -50,19 +50,19 @@ cd Supermarket_App
 cp backend/.env.example backend/.env
 nano backend/.env           # set the production values from the checklist
 sudo docker compose up -d --build
-sudo docker compose logs -f # should print "FreshMart API listening on ..."
+sudo docker compose logs -f # should print "MPMart API listening on ..."
 ```
 
-The container runs the seed (safe, idempotent) and then the server. Data lives in the `freshmart-data` Docker volume.
+The container runs the seed (safe, idempotent) and then the server. Data lives in the `mpmart-data` Docker volume.
 
 ### HTTPS with Caddy (automatic certificates)
 
-Point a DNS **A record** (e.g. `api.freshmart.in`) at the server IP, then:
+Point a DNS **A record** (e.g. `api.mpmart.in`) at the server IP, then:
 
 ```bash
 sudo apt install -y caddy
 sudo tee /etc/caddy/Caddyfile <<'EOF'
-api.freshmart.in {
+api.mpmart.in {
     reverse_proxy localhost:4000
 }
 EOF
@@ -94,7 +94,7 @@ cd admin && npm ci && npm run build && cd ..
 cd backend && npm ci --omit=dev && cp .env.example .env && nano .env
 npm run seed
 sudo npm i -g pm2
-pm2 start src/index.js --name freshmart && pm2 save && pm2 startup
+pm2 start src/index.js --name mpmart && pm2 save && pm2 startup
 ```
 
 Then add Caddy as above.
@@ -113,7 +113,7 @@ By default the backend serves `admin/dist`. To host it on Netlify/Vercel/S3 inst
 
 ```powershell
 cd admin
-$env:VITE_API_URL="https://api.freshmart.in"; npm run build
+$env:VITE_API_URL="https://api.mpmart.in"; npm run build
 ```
 
 Deploy `admin/dist` as a single-page app (rewrite all paths to `/index.html`) and add the dashboard's origin to the backend's `CORS_ORIGINS`.
@@ -125,25 +125,25 @@ Everything is in `DATA_DIR`: `freshmart.db` (+ `-wal`/`-shm` while running) and 
 Safe online backup using SQLite's backup command (no downtime):
 
 ```bash
-# /etc/cron.daily/freshmart-backup  (chmod +x)
+# /etc/cron.daily/mpmart-backup  (chmod +x)
 #!/bin/sh
 set -e
 TS=$(date +%F)
-VOL=$(docker volume inspect -f '{{ .Mountpoint }}' supermarket_app_freshmart-data)
-mkdir -p /var/backups/freshmart
-docker compose -f /root/Supermarket_App/docker-compose.yml exec -T freshmart \
+VOL=$(docker volume inspect -f '{{ .Mountpoint }}' supermarket_app_mpmart-data)
+mkdir -p /var/backups/mpmart
+docker compose -f /root/Supermarket_App/docker-compose.yml exec -T mpmart \
   node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('/data/freshmart.db').exec(\"VACUUM INTO '/data/backup-$TS.db'\")"
-mv "$VOL/backup-$TS.db" /var/backups/freshmart/
-tar czf /var/backups/freshmart/uploads-$TS.tgz -C "$VOL" uploads
-find /var/backups/freshmart -mtime +30 -delete
+mv "$VOL/backup-$TS.db" /var/backups/mpmart/
+tar czf /var/backups/mpmart/uploads-$TS.tgz -C "$VOL" uploads
+find /var/backups/mpmart -mtime +30 -delete
 ```
 
-Copy `/var/backups/freshmart` off the server (e.g. `rclone` to Google Drive/S3) and **test a restore** once: stop the app, replace `freshmart.db`, start the app.
+Copy `/var/backups/mpmart` off the server (e.g. `rclone` to Google Drive/S3) and **test a restore** once: stop the app, replace `freshmart.db`, start the app.
 
 ## Monitoring
 
 - Health check URL: `GET /api/health` (use it in UptimeRobot / Better Stack / the platform's health check).
-- Logs: `docker compose logs -f` or `pm2 logs freshmart`.
+- Logs: `docker compose logs -f` or `pm2 logs mpmart`.
 
 ## Scaling later
 

@@ -1,4 +1,4 @@
-# FreshMart API + (optional) admin dashboard in one image
+# MPMart API + (optional) admin dashboard in one image
 FROM node:22-alpine AS admin
 WORKDIR /app/admin
 COPY admin/package*.json ./

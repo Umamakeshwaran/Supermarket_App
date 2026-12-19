@@ -1,4 +1,4 @@
-// Thin fetch wrapper for the FreshMart API.
+// Thin fetch wrapper for the MPMart API.
 export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'fm_admin_token';
 

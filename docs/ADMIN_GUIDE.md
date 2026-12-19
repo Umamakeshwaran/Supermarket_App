@@ -1,6 +1,6 @@
 # Super Admin Guide (daily operations)
 
-Open the dashboard URL (for example `https://api.freshmart.in`) on a desktop, tablet or phone and sign in.
+Open the dashboard URL (for example `https://api.mpmart.in`) on a desktop, tablet or phone and sign in.
 
 ## First-time setup (15 minutes)
 

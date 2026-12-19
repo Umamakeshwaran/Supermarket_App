@@ -1,4 +1,4 @@
-# FreshMart: Supermarket Inventory & Delivery App
+# MPMart: Supermarket Inventory & Delivery App
 
 A complete supermarket ordering system:
 
@@ -23,7 +23,7 @@ All prices are in Indian Rupees (₹). All dates and times are Indian Standard T
 - **Checkout popup** with **Immediate Delivery** (ASAP, based on store hours) or **Regular Delivery** (choose an available date and time slot)
 - Shows delivery address, item quantities, delivery charge and final amount before confirming
 - **Pay at delivery**: Cash (COD) or UPI. Payment stays *Pending* until the store marks it paid
-- Unique order ID (e.g. `FM-261219-7K3QX`), order history, live status timeline, cancel (while Pending/Confirmed), reorder
+- Unique order ID (e.g. `MP-261219-7K3QX`), order history, live status timeline, cancel (while Pending/Confirmed), reorder
 - Push notifications on every status change
 
 **Super Admin (web dashboard)**

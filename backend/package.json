@@ -1,7 +1,7 @@
 {
-  "name": "freshmart-backend",
+  "name": "mpmart-backend",
   "version": "1.0.0",
-  "description": "FreshMart supermarket API: customers, catalogue, inventory, orders, delivery and payments-on-delivery",
+  "description": "MPMart supermarket API: customers, catalogue, inventory, orders, delivery and payments-on-delivery",
   "main": "src/index.js",
   "private": true,
   "engines": {

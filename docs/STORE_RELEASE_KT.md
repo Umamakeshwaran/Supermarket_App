@@ -1,4 +1,4 @@
-# KT: Publishing the FreshMart App to Google Play and the Apple App Store
+# KT: Publishing the MPMart App to Google Play and the Apple App Store
 
 **Audience:** the developer or release manager who will take this project live.
 **Outcome:** the customer app (`mobile/`) published on the Google Play Store and Apple App Store, talking to the production API.
@@ -44,8 +44,8 @@ Important points:
 
 | Item | Example / notes |
 |---|---|
-| Final **app name** (≤30 chars) | `FreshMart` is a placeholder. Search both stores and check trademarks before you choose. |
-| **Bundle ID / package name** (permanent, cannot change after the first upload) | `in.yourcompany.freshmart` (reverse domain you own) |
+| Final **app name** (≤30 chars) | `MPMart` (set in `mobile/app.json`). Search both stores and check trademarks for the name before the first upload. |
+| **Bundle ID / package name** (permanent, cannot change after the first upload) | `in.yourcompany.mpmart` (reverse domain you own) |
 | Production **API URL** (HTTPS) | `https://api.yourdomain.in` |
 | **Privacy policy URL** | `https://api.yourdomain.in/privacy` (fill in `backend/public/privacy.html`) |
 | **Account deletion URL** | `https://api.yourdomain.in/account-deletion` |
@@ -76,12 +76,12 @@ Change these fields:
 ```jsonc
 {
   "expo": {
-    "name": "FreshMart",                       // name under the icon
-    "slug": "freshmart-supermarket",           // Expo project slug
-    "scheme": "freshmart",
+    "name": "MPMart",                       // name under the icon
+    "slug": "freshmart-supermarket",           // Expo project slug (linked to the EAS project; do not change)
+    "scheme": "mpmart",
     "version": "1.0.0",                        // user-visible version
-    "ios":     { "bundleIdentifier": "in.yourcompany.freshmart" },
-    "android": { "package":          "in.yourcompany.freshmart" }
+    "ios":     { "bundleIdentifier": "in.yourcompany.mpmart" },
+    "android": { "package":          "in.yourcompany.mpmart" }
   }
 }
 ```
@@ -174,7 +174,7 @@ Console: <https://play.google.com/console>
 *All apps → Create app* → App name, default language **English (India)**, **App**, **Free**, accept the declarations.
 
 ### 6.2 Complete "Set up your app" (Dashboard checklist)
-| Section | What to enter for FreshMart |
+| Section | What to enter for MPMart |
 |---|---|
 | **App access** | *All or some functionality is restricted* → add the reviewer demo login (mobile + password) and instructions (§8.4) |
 | **Ads** | No, the app does not contain ads |
@@ -230,7 +230,7 @@ Consoles: <https://developer.apple.com/account> and <https://appstoreconnect.app
 *Apps → + → New App*:
 - Platform **iOS**, Name (≤30), Primary language **English (India)** or English (U.S.)
 - **Bundle ID**: select the one EAS registered during the first iOS build (or register it under *Certificates, IDs & Profiles → Identifiers*)
-- **SKU**: any internal code, e.g. `FRESHMART001`
+- **SKU**: any internal code, e.g. `MPMART001`
 - Copy the **Apple ID** number of the app (App Information page) into `mobile/eas.json → submit.production.ios.ascAppId`, and your **Team ID** (Membership page) into `appleTeamId`.
 
 ### 7.2 Upload the build
@@ -271,7 +271,7 @@ EAS can create an **App Store Connect API key** for you when asked, or sign in w
 ## 8. Store content kit (ready to paste, edit the brackets)
 
 ### 8.1 Listing text
-**App name:** `FreshMart – Grocery Delivery` (adjust to your brand; ≤30 chars)
+**App name:** `MPMart – Grocery Delivery` (adjust to your brand; ≤30 chars)
 
 **Short description (Play, ≤80):**
 `Fresh groceries delivered fast. Pay cash or UPI on delivery.`

@@ -57,7 +57,7 @@ io.on('connection', (socket) => {
 setIO(io);
 
 server.listen(config.port, () => {
-  console.log(`FreshMart API listening on http://localhost:${config.port} (${config.env})`);
+  console.log(`MPMart API listening on http://localhost:${config.port} (${config.env})`);
 });
 
 module.exports = { app, server };

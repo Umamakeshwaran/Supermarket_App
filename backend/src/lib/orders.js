@@ -26,15 +26,15 @@ const TRANSITIONS = {
 };
 const CUSTOMER_CANCELLABLE = ['PENDING', 'CONFIRMED'];
 
-/** e.g. FM-261219-7K3QX : date (IST) + random, unique-checked. */
+/** e.g. MP-261219-7K3QX : date (IST) + random, unique-checked. */
 function newOrderNo() {
   const d = istDate().replace(/-/g, '').slice(2);
   for (let i = 0; i < 10; i++) {
     const rand = crypto.randomBytes(4).toString('base64').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 5);
-    const no = `FM-${d}-${rand.padEnd(5, 'X')}`;
+    const no = `MP-${d}-${rand.padEnd(5, 'X')}`;
     if (!q.get('SELECT 1 FROM orders WHERE order_no = ?', no)) return no;
   }
-  return `FM-${d}-${Date.now().toString(36).toUpperCase()}`;
+  return `MP-${d}-${Date.now().toString(36).toUpperCase()}`;
 }
 
 /**

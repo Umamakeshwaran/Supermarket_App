@@ -70,7 +70,7 @@ export function LoginScreen({ navigation }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-        <Hero title="FreshMart" subtitle="Fresh groceries delivered to your door" />
+        <Hero title="MPMart" subtitle="Fresh groceries delivered to your door" />
         <FadeIn delay={100} style={s.card}>
           <Text style={s.cardTitle}>Welcome back 👋</Text>
           <Input label="Mobile number" value={mobile} onChangeText={setMobile} keyboardType="phone-pad" maxLength={10} placeholder="98765 43210"

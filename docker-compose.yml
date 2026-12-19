@@ -2,7 +2,7 @@
 #   docker compose up -d --build
 # Then open http://<server>:4000 for the dashboard; the mobile app uses the same URL as its API.
 services:
-  freshmart:
+  mpmart:
     build:
       context: .
       dockerfile: Dockerfile
@@ -15,7 +15,7 @@ services:
       NODE_ENV: production
       DATA_DIR: /data
     volumes:
-      - freshmart-data:/data
+      - mpmart-data:/data
 
 volumes:
-  freshmart-data:
+  mpmart-data:

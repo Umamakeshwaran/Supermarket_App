@@ -193,9 +193,9 @@ db.exec(SCHEMA);
 }
 
 const DEFAULT_SETTINGS = {
-  store_name: 'FreshMart Supermarket',
+  store_name: 'MPMart Supermarket',
   store_phone: '+91 98765 43210',
-  store_upi_id: 'freshmart@upi',
+  store_upi_id: 'mpmart@upi',
   store_open_time: '07:00',
   store_close_time: '22:00',
   immediate_enabled: 'true',
@@ -210,6 +210,9 @@ const DEFAULT_SETTINGS = {
 };
 const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
 for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);
+// Rebrand FreshMart -> MPMart: update the old defaults only if the store never changed them.
+db.exec("UPDATE settings SET value = 'MPMart Supermarket' WHERE key = 'store_name' AND value = 'FreshMart Supermarket'");
+db.exec("UPDATE settings SET value = 'mpmart@upi' WHERE key = 'store_upi_id' AND value = 'freshmart@upi'");
 
 /** Run fn inside a transaction; rolls back on throw. */
 function tx(fn) {

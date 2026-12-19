@@ -32,7 +32,7 @@ export default function Login({ onLogin }) {
         <div className="brand big">
           <span className="brand-logo">🛒</span>
           <div>
-            <strong>FreshMart</strong>
+            <strong>MPMart</strong>
             <small>Super Admin</small>
           </div>
         </div>

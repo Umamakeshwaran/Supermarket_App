@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "FreshMart",
+    "name": "MPMart",
     "slug": "freshmart-supermarket",
-    "scheme": "freshmart",
+    "scheme": "mpmart",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "com.freshmart.supermarket",
+      "bundleIdentifier": "com.mpmart.supermarket",
       "buildNumber": "1",
       "supportsTablet": false,
       "infoPlist": {
@@ -16,7 +16,7 @@
       }
     },
     "android": {
-      "package": "com.freshmart.supermarket",
+      "package": "com.mpmart.supermarket",
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

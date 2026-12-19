@@ -129,7 +129,7 @@ function Shell({ admin, onLogout }) {
           <div className="brand">
             <span className="brand-logo">🛒</span>
             <div>
-              <strong>FreshMart</strong>
+              <strong>MPMart</strong>
               <small>Super Admin</small>
             </div>
           </div>

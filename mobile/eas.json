@@ -14,6 +14,15 @@
         "ALLOW_CLEARTEXT": "true"
       }
     },
+    "instabox": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://4000-agred4jvtlbdajbzxso6nv4a6q.instabox.tech"
+      }
+    },
     "preview": {
       "distribution": "internal",
       "android": {

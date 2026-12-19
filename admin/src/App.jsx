@@ -1,0 +1,253 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { io } from 'socket.io-client';
+import { api, auth, API_URL, dt } from './api';
+import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
+import Orders from './pages/Orders';
+import Products from './pages/Products';
+import Categories from './pages/Categories';
+import Inventory from './pages/Inventory';
+import Delivery from './pages/Delivery';
+import Customers from './pages/Customers';
+import Reports from './pages/Reports';
+import Offers from './pages/Offers';
+import Settings from './pages/Settings';
+
+const AppCtx = createContext(null);
+export const useApp = () => useContext(AppCtx);
+
+const NAV = [
+  ['/', '📊', 'Dashboard'],
+  ['/orders', '🧾', 'Orders'],
+  ['/delivery', '🚚', 'Delivery'],
+  ['/products', '🛍️', 'Products'],
+  ['/categories', '🗂️', 'Categories'],
+  ['/inventory', '📦', 'Inventory'],
+  ['/customers', '👥', 'Customers'],
+  ['/reports', '📈', 'Reports'],
+  ['/offers', '🏷️', 'Offers'],
+  ['/settings', '⚙️', 'Settings'],
+];
+
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [880, 1175].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.value = f;
+      o.connect(g);
+      g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.18);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.16);
+      o.start(ctx.currentTime + i * 0.18);
+      o.stop(ctx.currentTime + i * 0.18 + 0.17);
+    });
+  } catch {
+    /* audio not allowed until user interacts */
+  }
+}
+
+function Shell({ admin, onLogout }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const [toasts, setToasts] = useState([]);
+  const [connected, setConnected] = useState(false);
+  const listeners = useRef(new Set());
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => setMenuOpen(false), [location.pathname]);
+
+  const toast = useCallback((message, tone = 'info', action) => {
+    const id = Math.random().toString(36).slice(2);
+    setToasts((t) => [...t, { id, message, tone, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'order' ? 12000 : 4000);
+  }, []);
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      const d = await api('/admin/notifications');
+      setNotifications(d.notifications);
+      setUnread(d.unread);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  // Subscribe to live events from any page: returns an unsubscribe fn.
+  const onLive = useCallback((fn) => {
+    listeners.current.add(fn);
+    return () => listeners.current.delete(fn);
+  }, []);
+
+  useEffect(() => {
+    loadNotifications();
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+    const socket = io(API_URL || undefined, { auth: { token: auth.token }, transports: ['websocket', 'polling'] });
+    socket.on('connect', () => setConnected(true));
+    socket.on('disconnect', () => setConnected(false));
+    socket.on('notification', (n) => {
+      setNotifications((list) => [n, ...list].slice(0, 100));
+      setUnread((u) => u + 1);
+      if (n.type === 'NEW_ORDER') {
+        beep();
+        toast(n.title, 'order', { label: 'View', to: `/orders?open=${n.order_id}` });
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const bn = new Notification(n.title, { body: n.body, tag: `order-${n.order_id}` });
+          bn.onclick = () => { window.focus(); navigate(`/orders?open=${n.order_id}`); };
+        }
+      } else {
+        toast(n.title, n.type === 'OUT_OF_STOCK' || n.type === 'ORDER_CANCELLED' ? 'danger' : 'warn');
+      }
+    });
+    for (const ev of ['order:new', 'order:updated']) {
+      socket.on(ev, (data) => listeners.current.forEach((fn) => fn(ev, data)));
+    }
+    return () => socket.disconnect();
+  }, [loadNotifications, toast, navigate]);
+
+  const markAllRead = async () => {
+    await api('/admin/notifications/read', { method: 'POST', body: {} });
+    setUnread(0);
+    setNotifications((l) => l.map((n) => ({ ...n, is_read: 1 })));
+  };
+
+  const openNotification = (n) => {
+    setBellOpen(false);
+    if (n.order_id) navigate(`/orders?open=${n.order_id}`);
+    else if (n.product_id) navigate('/inventory');
+  };
+
+  return (
+    <AppCtx.Provider value={{ admin, toast, onLive }}>
+      <div className={`shell ${menuOpen ? 'menu-open' : ''}`}>
+        <aside className="sidebar">
+          <div className="brand">
+            <span className="brand-logo">🛒</span>
+            <div>
+              <strong>FreshMart</strong>
+              <small>Super Admin</small>
+            </div>
+          </div>
+          <nav>
+            {NAV.map(([to, icon, label]) => (
+              <NavLink key={to} to={to} end={to === '/'} className="nav-link">
+                <span className="nav-icon">{icon}</span>
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="sidebar-foot">
+            <span className={`dot ${connected ? 'on' : ''}`} /> {connected ? 'Live updates on' : 'Reconnecting…'}
+          </div>
+        </aside>
+        <div className="scrim" onClick={() => setMenuOpen(false)} />
+        <div className="main">
+          <header className="topbar">
+            <button className="icon-btn hamburger" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">☰</button>
+            <div className="topbar-spacer" />
+            <div className="bell-wrap">
+              <button className="icon-btn bell" onClick={() => setBellOpen((o) => !o)} aria-label="Notifications">
+                🔔{unread > 0 && <span className="bell-count">{unread > 99 ? '99+' : unread}</span>}
+              </button>
+              {bellOpen && (
+                <div className="bell-panel">
+                  <div className="bell-head">
+                    <strong>Notifications</strong>
+                    {unread > 0 && <button className="link" onClick={markAllRead}>Mark all read</button>}
+                  </div>
+                  <div className="bell-list">
+                    {notifications.length === 0 && <p className="muted pad">No notifications yet</p>}
+                    {notifications.map((n) => (
+                      <button key={n.id} className={`bell-item ${n.is_read ? '' : 'unread'}`} onClick={() => openNotification(n)}>
+                        <span className="bell-icon">
+                          {{ NEW_ORDER: '🛒', LOW_STOCK: '⚠️', OUT_OF_STOCK: '⛔', ORDER_CANCELLED: '❌' }[n.type] || '🔔'}
+                        </span>
+                        <span>
+                          <strong>{n.title}</strong>
+                          {n.body && <small>{n.body}</small>}
+                          <small className="muted">{dt(n.created_at)}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="admin-chip">
+              <span className="avatar">{admin.name[0]}</span>
+              <span className="admin-name">{admin.name}</span>
+              <button className="btn ghost sm" onClick={onLogout}>Log out</button>
+            </div>
+          </header>
+          <main className="content">
+            <Routes>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/orders" element={<Orders />} />
+              <Route path="/delivery" element={<Delivery />} />
+              <Route path="/products" element={<Products />} />
+              <Route path="/categories" element={<Categories />} />
+              <Route path="/inventory" element={<Inventory />} />
+              <Route path="/customers" element={<Customers />} />
+              <Route path="/reports" element={<Reports />} />
+              <Route path="/offers" element={<Offers />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </main>
+        </div>
+        <div className="toasts">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast ${t.tone}`}>
+              <span>{t.message}</span>
+              {t.action && (
+                <button className="btn sm" onClick={() => { navigate(t.action.to); setToasts((l) => l.filter((x) => x.id !== t.id)); }}>
+                  {t.action.label}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </AppCtx.Provider>
+  );
+}
+
+export default function App() {
+  const [admin, setAdmin] = useState(null);
+  const [checking, setChecking] = useState(!!auth.token);
+
+  useEffect(() => {
+    if (!auth.token) return;
+    api('/admin/me')
+      .then((d) => setAdmin(d.admin))
+      .catch(() => auth.set(null))
+      .finally(() => setChecking(false));
+  }, []);
+
+  if (checking) return <div className="center-screen"><div className="loader"><span /><span /><span /></div></div>;
+
+  const logout = () => {
+    auth.set(null);
+    setAdmin(null);
+  };
+
+  return (
+    <BrowserRouter>
+      {admin ? (
+        <Routes>
+          <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route path="/*" element={<Shell admin={admin} onLogout={logout} />} />
+        </Routes>
+      ) : (
+        <Routes>
+          <Route path="*" element={<Login onLogin={(token, a) => { auth.set(token); setAdmin(a); }} />} />
+        </Routes>
+      )}
+    </BrowserRouter>
+  );
+}

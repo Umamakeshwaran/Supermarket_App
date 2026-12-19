@@ -1,0 +1,195 @@
+// Admin: orders, delivery schedule, payment recording, delivery slots and closed dates.
+const express = require('express');
+const { q } = require('../../db');
+const { parse, z, bool, HttpError } = require('../../lib/http');
+const fmt = require('../../lib/format');
+const orders = require('../../lib/orders');
+const { regularSchedule } = require('../../lib/delivery');
+const { emitAdmins, emitUser, pushToUser } = require('../../lib/notify');
+const { sqlIstDate } = require('../../lib/time');
+
+const router = express.Router();
+
+router.get('/orders', (req, res) => {
+  const { status, search, deliveryType, paymentStatus, date, from, to, page = 1, pageSize = 25 } = req.query;
+  const where = ['1=1'];
+  const params = [];
+  if (status) {
+    const list = String(status).split(',');
+    where.push(`o.status IN (${list.map(() => '?').join(',')})`);
+    params.push(...list);
+  }
+  if (deliveryType) { where.push('o.delivery_type = ?'); params.push(deliveryType); }
+  if (paymentStatus) { where.push('o.payment_status = ?'); params.push(paymentStatus); }
+  if (date) { where.push('o.delivery_date = ?'); params.push(date); }
+  if (from) { where.push(`${sqlIstDate('o.created_at')} >= ?`); params.push(from); }
+  if (to) { where.push(`${sqlIstDate('o.created_at')} <= ?`); params.push(to); }
+  if (search) {
+    where.push('(o.order_no LIKE ? OR o.contact_name LIKE ? OR o.contact_mobile LIKE ?)');
+    const s = `%${search}%`;
+    params.push(s, s, s);
+  }
+  const size = Math.min(100, Math.max(1, Number(pageSize)));
+  const offset = (Math.max(1, Number(page)) - 1) * size;
+  const total = q.get(`SELECT COUNT(*) AS n FROM orders o WHERE ${where.join(' AND ')}`, ...params).n;
+  const rows = q.all(
+    `SELECT o.* FROM orders o WHERE ${where.join(' AND ')} ORDER BY o.created_at DESC LIMIT ? OFFSET ?`,
+    ...params, size, offset
+  );
+  const counts = Object.fromEntries(
+    q.all('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').map((r) => [r.status, r.n])
+  );
+  res.json({ orders: rows.map((r) => fmt.order(r)), total, page: Number(page), pageSize: size, counts });
+});
+
+router.get('/orders/:id', (req, res) => {
+  const order = orders.loadOrder(Number(req.params.id));
+  if (!order) throw new HttpError(404, 'Order not found');
+  const customer = fmt.user(
+    q.get(
+      `SELECT u.*, (SELECT COUNT(*) FROM orders WHERE user_id = u.id) AS order_count,
+              (SELECT COALESCE(SUM(total),0) FROM orders WHERE user_id = u.id AND status = 'DELIVERED') AS total_spent
+         FROM users u WHERE u.id = ?`,
+      order.userId
+    )
+  );
+  res.json({ order, customer, allowedNext: orders.TRANSITIONS[order.status] });
+});
+
+router.patch('/orders/:id/status', (req, res) => {
+  const b = parse(z.object({ status: z.enum(orders.STATUSES), note: z.string().trim().max(200).optional() }), req.body);
+  const order = orders.changeStatus(Number(req.params.id), b.status, { actor: req.admin.name, note: b.note });
+  res.json({ order });
+});
+
+router.patch('/orders/:id/schedule', (req, res) => {
+  const b = parse(
+    z.object({
+      deliveryType: z.enum(['IMMEDIATE', 'REGULAR']),
+      deliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      slotId: z.coerce.number().int().positive().nullable().optional(),
+      etaMinutes: z.coerce.number().int().min(5).max(600).nullable().optional(),
+      note: z.string().trim().max(200).optional(),
+    }),
+    req.body
+  );
+  const id = Number(req.params.id);
+  const o = q.get('SELECT * FROM orders WHERE id = ?', id);
+  if (!o) throw new HttpError(404, 'Order not found');
+  if (['DELIVERED', 'CANCELLED'].includes(o.status)) throw new HttpError(409, 'This order is already closed');
+  let slotLabel = null;
+  if (b.deliveryType === 'REGULAR') {
+    const slot = b.slotId && q.get('SELECT * FROM delivery_slots WHERE id = ?', b.slotId);
+    if (!slot) throw new HttpError(400, 'Choose a delivery slot');
+    slotLabel = `${slot.label} (${slot.start_time}–${slot.end_time})`;
+  }
+  q.run(
+    `UPDATE orders SET delivery_type = ?, delivery_date = ?, slot_id = ?, slot_label = ?, eta_minutes = ?,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
+    b.deliveryType, b.deliveryDate, b.deliveryType === 'REGULAR' ? b.slotId : null, slotLabel,
+    b.deliveryType === 'IMMEDIATE' ? b.etaMinutes || o.eta_minutes || 45 : null, id
+  );
+  const text = b.deliveryType === 'REGULAR' ? `${b.deliveryDate} ${slotLabel}` : `ASAP (~${b.etaMinutes || 45} min)`;
+  q.run('INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)',
+    id, o.status, `Delivery rescheduled to ${text}${b.note ? ` · ${b.note}` : ''}`, req.admin.name);
+  const order = orders.loadOrder(id);
+  pushToUser(o.user_id, `Order ${o.order_no} rescheduled`, `New delivery time: ${text}`, { orderId: id });
+  emitAdmins('order:updated', { order });
+  emitUser(o.user_id, 'order:updated', { order });
+  res.json({ order });
+});
+
+router.patch('/orders/:id/payment', (req, res) => {
+  const b = parse(
+    z.object({
+      paymentStatus: z.enum(['PENDING', 'PAID']),
+      paymentMethod: z.enum(['COD', 'UPI']).optional(),
+      reference: z.string().trim().max(100).optional(),
+    }),
+    req.body
+  );
+  const id = Number(req.params.id);
+  const o = q.get('SELECT * FROM orders WHERE id = ?', id);
+  if (!o) throw new HttpError(404, 'Order not found');
+  if (o.status === 'CANCELLED') throw new HttpError(409, 'Cancelled orders cannot be marked paid');
+  if (b.paymentStatus === 'PAID' && !b.paymentMethod) throw new HttpError(400, 'Select how the customer paid (Cash or UPI)');
+  q.run(
+    `UPDATE orders SET payment_status = ?, payment_method = ?, payment_reference = ?,
+       paid_at = CASE WHEN ? = 'PAID' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
+    b.paymentStatus, b.paymentStatus === 'PAID' ? b.paymentMethod : null,
+    b.paymentStatus === 'PAID' ? b.reference || null : null, b.paymentStatus, id
+  );
+  q.run('INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)',
+    id, o.status,
+    b.paymentStatus === 'PAID' ? `Payment received via ${b.paymentMethod}${b.reference ? ` (ref ${b.reference})` : ''}` : 'Payment marked pending',
+    req.admin.name);
+  const order = orders.loadOrder(id);
+  emitAdmins('order:updated', { order });
+  emitUser(o.user_id, 'order:updated', { order });
+  res.json({ order });
+});
+
+// ---------- Delivery slots & schedule ----------
+const slotSchema = z.object({
+  label: z.string().trim().min(2).max(40),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/),
+  capacity: z.coerce.number().int().min(1).max(1000),
+  isActive: bool.default(true),
+}).refine((s) => s.startTime < s.endTime, { message: 'End time must be after start time', path: ['endTime'] });
+const slotOut = (s) => ({ id: s.id, label: s.label, startTime: s.start_time, endTime: s.end_time, capacity: s.capacity, isActive: !!s.is_active });
+
+router.get('/delivery/slots', (req, res) => {
+  res.json({
+    slots: q.all('SELECT * FROM delivery_slots ORDER BY start_time').map(slotOut),
+    closedDates: q.all("SELECT * FROM delivery_closed_dates WHERE date >= date('now', '-1 day') ORDER BY date"),
+    schedule: regularSchedule(),
+  });
+});
+
+router.post('/delivery/slots', (req, res) => {
+  const b = parse(slotSchema, req.body);
+  const info = q.run('INSERT INTO delivery_slots (label, start_time, end_time, capacity, is_active) VALUES (?, ?, ?, ?, ?)',
+    b.label, b.startTime, b.endTime, b.capacity, b.isActive);
+  res.status(201).json({ slot: slotOut(q.get('SELECT * FROM delivery_slots WHERE id = ?', info.lastInsertRowid)) });
+});
+
+router.put('/delivery/slots/:id', (req, res) => {
+  const b = parse(slotSchema, req.body);
+  const id = Number(req.params.id);
+  q.run('UPDATE delivery_slots SET label = ?, start_time = ?, end_time = ?, capacity = ?, is_active = ? WHERE id = ?',
+    b.label, b.startTime, b.endTime, b.capacity, b.isActive, id);
+  const row = q.get('SELECT * FROM delivery_slots WHERE id = ?', id);
+  if (!row) throw new HttpError(404, 'Slot not found');
+  res.json({ slot: slotOut(row) });
+});
+
+router.delete('/delivery/slots/:id', (req, res) => {
+  // Soft-disable keeps references from past orders valid.
+  q.run('UPDATE delivery_slots SET is_active = 0 WHERE id = ?', Number(req.params.id));
+  res.json({ ok: true });
+});
+
+router.post('/delivery/closed-dates', (req, res) => {
+  const b = parse(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), reason: z.string().trim().max(100).optional() }), req.body);
+  q.run('INSERT INTO delivery_closed_dates (date, reason) VALUES (?, ?) ON CONFLICT(date) DO UPDATE SET reason = excluded.reason', b.date, b.reason);
+  res.status(201).json({ ok: true });
+});
+
+router.delete('/delivery/closed-dates/:date', (req, res) => {
+  q.run('DELETE FROM delivery_closed_dates WHERE date = ?', req.params.date);
+  res.json({ ok: true });
+});
+
+/** Deliveries board: active orders grouped for a given day. */
+router.get('/delivery/board', (req, res) => {
+  const date = req.query.date;
+  const params = [];
+  let where = "status IN ('PENDING','CONFIRMED','PREPARING','OUT_FOR_DELIVERY')";
+  if (date) { where += ' AND delivery_date = ?'; params.push(date); }
+  const rows = q.all(`SELECT * FROM orders WHERE ${where} ORDER BY delivery_type = 'IMMEDIATE' DESC, delivery_date, slot_label, created_at`, ...params);
+  res.json({ orders: rows.map((r) => fmt.order(r)) });
+});
+
+module.exports = router;

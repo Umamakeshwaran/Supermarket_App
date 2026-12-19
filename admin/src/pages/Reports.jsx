@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { inr, downloadCsv, todayIST } from '../api';
+import { useApi, Loader, ErrorBox, PageHead, StockBadge, Thumb } from '../components/ui';
+
+function SalesReport() {
+  const [period, setPeriod] = useState('daily');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const q = new URLSearchParams({ period });
+  if (from) q.set('from', from);
+  if (to) q.set('to', to);
+  const { data, error, loading, reload } = useApi(`/admin/reports/sales?${q}`);
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  const s = data?.summary;
+  return (
+    <>
+      <div className="toolbar">
+        <div className="seg">
+          {['daily', 'weekly', 'monthly'].map((p) => (
+            <button key={p} className={period === p ? 'active' : ''} onClick={() => setPeriod(p)}>{p[0].toUpperCase() + p.slice(1)}</button>
+          ))}
+        </div>
+        <label className="inline">From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="inline">To <input type="date" value={to} max={todayIST()} onChange={(e) => setTo(e.target.value)} /></label>
+        <button className="btn ghost" onClick={() => downloadCsv(`/admin/reports/sales?${q}&format=csv`, `sales-${period}.csv`)}>⬇ Export CSV</button>
+      </div>
+      {loading && !data ? <Loader /> : (
+        <>
+          <p className="muted">Showing {data.from} to {data.to} (IST)</p>
+          <div className="stats-grid">
+            <div className="card stat"><div className="stat-icon tone-green">💰</div><div><div className="stat-label">Gross sales</div><div className="stat-value">{inr(s.gross_sales)}</div></div></div>
+            <div className="card stat"><div className="stat-icon tone-blue">✅</div><div><div className="stat-label">Delivered sales</div><div className="stat-value">{inr(s.delivered_sales)}</div></div></div>
+            <div className="card stat"><div className="stat-icon tone-teal">💵</div><div><div className="stat-label">Payments collected</div><div className="stat-value">{inr(s.collected)}</div></div></div>
+            <div className="card stat"><div className="stat-icon tone-violet">🧾</div><div><div className="stat-label">Orders</div><div className="stat-value">{s.orders}</div><div className="stat-sub">⚡ {s.immediate_orders} · 📅 {s.regular_orders}</div></div></div>
+            <div className="card stat"><div className="stat-icon tone-red">❌</div><div><div className="stat-label">Cancelled</div><div className="stat-value">{s.cancelled}</div></div></div>
+          </div>
+          <div className="card">
+            <div className="card-head"><h3>Sales by {period.replace('ly', '').replace('dai', 'day')}</h3></div>
+            {data.series.length === 0 ? <p className="muted pad">No orders in this range.</p> : (
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={data.series} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e8ecef" />
+                  <XAxis dataKey="period" tickLine={false} axisLine={false} fontSize={12} />
+                  <YAxis tickLine={false} axisLine={false} fontSize={12} width={56} tickFormatter={(v) => `₹${v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : v}`} />
+                  <Tooltip formatter={(v) => inr(v)} />
+                  <Legend />
+                  <Bar dataKey="gross_sales" name="Gross" fill="#0f9d58" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="collected" name="Collected" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+          <div className="grid-2">
+            <div className="card">
+              <div className="card-head"><h3>Top products</h3></div>
+              <div className="table-wrap"><table>
+                <thead><tr><th>Product</th><th>Qty</th><th>Revenue</th></tr></thead>
+                <tbody>{data.topProducts.map((p) => <tr key={p.name}><td>{p.name}</td><td>{p.quantity}</td><td>{inr(p.revenue)}</td></tr>)}</tbody>
+              </table></div>
+            </div>
+            <div className="card">
+              <div className="card-head"><h3>By category</h3></div>
+              <div className="table-wrap"><table>
+                <thead><tr><th>Category</th><th>Qty</th><th>Revenue</th></tr></thead>
+                <tbody>{data.byCategory.map((c) => <tr key={c.category}><td>{c.category}</td><td>{c.quantity}</td><td>{inr(c.revenue)}</td></tr>)}</tbody>
+              </table></div>
+            </div>
+          </div>
+          <div className="card">
+            <div className="card-head"><h3>Breakdown</h3></div>
+            <div className="table-wrap"><table>
+              <thead><tr><th>Period</th><th>Orders</th><th>Cancelled</th><th>Gross</th><th>Delivered</th><th>Cash</th><th>UPI</th><th>Delivery fees</th><th>Avg order</th></tr></thead>
+              <tbody>{data.series.map((r) => (
+                <tr key={r.period}><td>{r.period}</td><td>{r.orders}</td><td>{r.cancelled}</td><td>{inr(r.gross_sales)}</td><td>{inr(r.delivered_sales)}</td><td>{inr(r.cash_collected)}</td><td>{inr(r.upi_collected)}</td><td>{inr(r.delivery_charges)}</td><td>{inr(r.avg_order_value)}</td></tr>
+              ))}</tbody>
+            </table></div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function InventoryReport() {
+  const { data, error, loading, reload } = useApi('/admin/reports/inventory');
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (loading && !data) return <Loader />;
+  const s = data.summary;
+  return (
+    <>
+      <div className="toolbar">
+        <button className="btn ghost" onClick={() => downloadCsv('/admin/reports/inventory?format=csv', `inventory-${todayIST()}.csv`)}>⬇ Export CSV</button>
+      </div>
+      <div className="stats-grid">
+        <div className="card stat"><div className="stat-icon tone-blue">📦</div><div><div className="stat-label">Active products</div><div className="stat-value">{s.totalProducts}</div></div></div>
+        <div className="card stat"><div className="stat-icon tone-violet">🔢</div><div><div className="stat-label">Units in stock</div><div className="stat-value">{s.totalUnits}</div></div></div>
+        <div className="card stat"><div className="stat-icon tone-green">💰</div><div><div className="stat-label">Stock value (selling price)</div><div className="stat-value">{inr(s.stockValue)}</div></div></div>
+        <div className="card stat"><div className="stat-icon tone-amber">⚠️</div><div><div className="stat-label">Low stock</div><div className="stat-value">{s.lowStock}</div></div></div>
+        <div className="card stat"><div className="stat-icon tone-red">⛔</div><div><div className="stat-label">Out of stock</div><div className="stat-value">{s.outOfStock}</div></div></div>
+      </div>
+      <div className="card">
+        <div className="table-wrap"><table>
+          <thead><tr><th>Product</th><th>Category</th><th>Stock</th><th>Status</th><th>Sold (30d)</th><th>Restocked (30d)</th><th>Days of cover</th><th>Stock value</th></tr></thead>
+          <tbody>{data.products.map((p) => (
+            <tr key={p.id}>
+              <td><div className="row"><Thumb imageUrl={p.imageUrl} emoji={p.emoji} size={30} />{p.name}</div></td>
+              <td>{p.categoryName}</td><td>{p.stock}</td><td><StockBadge status={p.stockStatus} stock={p.stock} /></td>
+              <td>{p.sold30d}</td><td>{p.restocked30d}</td><td>{p.daysOfCover ?? '—'}</td><td>{inr(p.stockValue)}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      </div>
+    </>
+  );
+}
+
+export default function Reports() {
+  const [tab, setTab] = useState('sales');
+  return (
+    <>
+      <PageHead title="Reports" subtitle="Daily, weekly and monthly sales · inventory health" />
+      <div className="tabs">
+        <button className={`tab ${tab === 'sales' ? 'active' : ''}`} onClick={() => setTab('sales')}>📈 Sales</button>
+        <button className={`tab ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>📦 Inventory</button>
+      </div>
+      {tab === 'sales' ? <SalesReport /> : <InventoryReport />}
+    </>
+  );
+}

@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { api, inr, dt } from '../api';
+import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Thumb, StockBadge, Empty } from '../components/ui';
+import { useApp } from '../App';
+
+const REASON = { ORDER: 'Order', CANCEL: 'Order cancelled', RESTOCK: 'Restock', ADJUST: 'Adjustment', INITIAL: 'Opening stock' };
+
+export default function Inventory() {
+  const [params, setParams] = useSearchParams();
+  const stock = params.get('stock') || '';
+  const [search, setSearch] = useState('');
+  const [adjust, setAdjust] = useState(null);
+  const [showLog, setShowLog] = useState(false);
+  const q = new URLSearchParams();
+  if (stock) q.set('stock', stock);
+  if (search) q.set('search', search);
+  const { data, error, loading, reload } = useApi(`/admin/products?${q}`);
+  const log = useApi(showLog ? '/admin/inventory/movements' : null);
+  const { toast } = useApp();
+
+  const submit = async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/admin/inventory/${adjust.product.id}/adjust`, {
+        method: 'POST',
+        body: { mode: adjust.mode, quantity: Number(adjust.quantity), note: adjust.note || undefined },
+      });
+      toast('Stock updated', 'success');
+      setAdjust(null);
+      reload();
+    } catch (err) {
+      toast(err.message, 'danger');
+    }
+  };
+
+  const quickAdd = async (p, n) => {
+    try {
+      await api(`/admin/inventory/${p.id}/adjust`, { method: 'POST', body: { mode: 'add', quantity: n, note: 'Quick restock' } });
+      reload();
+    } catch (err) {
+      toast(err.message, 'danger');
+    }
+  };
+
+  return (
+    <>
+      <PageHead title="Inventory" subtitle="Stock levels update automatically when orders are placed or cancelled">
+        <button className="btn ghost" onClick={() => setShowLog(true)}>Stock movement log</button>
+      </PageHead>
+      <div className="tabs">
+        {[['', 'All'], ['low', '⚠️ Low stock'], ['out', '⛔ Out of stock']].map(([k, l]) => (
+          <button key={k} className={`tab ${stock === k ? 'active' : ''}`} onClick={() => setParams(k ? { stock: k } : {})}>{l}</button>
+        ))}
+      </div>
+      <div className="toolbar">
+        <input type="search" placeholder="Search products…" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+      <ErrorBox error={error} onRetry={reload} />
+      {loading && !data ? <Loader /> : data && data.products.length === 0 ? <Empty icon="📦" title="Nothing here" >No products match this filter.</Empty> : data && (
+        <div className="card">
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Alert at</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>
+                {data.products.map((p) => (
+                  <tr key={p.id}>
+                    <td><div className="row"><Thumb imageUrl={p.imageUrl} emoji={p.emoji} size={34} /><span>{p.name}<br /><small className="muted">{p.unit}</small></span></div></td>
+                    <td>{p.categoryName}</td>
+                    <td>{inr(p.price)}</td>
+                    <td><strong>{p.stock}</strong></td>
+                    <td>{p.lowStockThreshold}</td>
+                    <td><StockBadge status={p.stockStatus} stock={p.stock} /></td>
+                    <td>
+                      <div className="row">
+                        <button className="btn ghost sm" onClick={() => quickAdd(p, 10)}>+10</button>
+                        <button className="btn ghost sm" onClick={() => setAdjust({ product: p, mode: 'add', quantity: '', note: '' })}>Adjust…</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {adjust && (
+        <Modal title={`Adjust stock · ${adjust.product.name}`} onClose={() => setAdjust(null)}
+          footer={<><button className="btn ghost" onClick={() => setAdjust(null)}>Cancel</button><button className="btn primary" form="af">Update stock</button></>}>
+          <p>Current stock: <strong>{adjust.product.stock}</strong> {adjust.product.unit}</p>
+          <form id="af" onSubmit={submit} className="form-grid">
+            <Field label="Action">
+              <select value={adjust.mode} onChange={(e) => setAdjust({ ...adjust, mode: e.target.value })}>
+                <option value="add">Add (restock received)</option>
+                <option value="remove">Remove (damaged / expired)</option>
+                <option value="set">Set exact count (stock take)</option>
+              </select>
+            </Field>
+            <Field label="Quantity"><input type="number" min="0" required value={adjust.quantity} onChange={(e) => setAdjust({ ...adjust, quantity: e.target.value })} autoFocus /></Field>
+            <Field label="Note" span><input value={adjust.note} onChange={(e) => setAdjust({ ...adjust, note: e.target.value })} placeholder="Supplier invoice no., reason…" /></Field>
+          </form>
+        </Modal>
+      )}
+      {showLog && (
+        <Modal title="Stock movement log (latest 200)" onClose={() => setShowLog(false)} wide>
+          {log.loading ? <Loader /> : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>When</th><th>Product</th><th>Change</th><th>Reason</th><th>Reference</th><th>Stock after</th></tr></thead>
+                <tbody>
+                  {(log.data?.movements || []).map((m) => (
+                    <tr key={m.id}>
+                      <td className="muted">{dt(m.created_at)}</td>
+                      <td>{m.product_name}</td>
+                      <td className={m.change > 0 ? 'green' : 'red'}>{m.change > 0 ? `+${m.change}` : m.change}</td>
+                      <td>{REASON[m.reason] || m.reason}</td>
+                      <td className="mono small">{m.reference}</td>
+                      <td>{m.stock_after}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}

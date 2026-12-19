@@ -1,0 +1,21 @@
+# Production-style run of the API + admin dashboard on one port.
+#   docker compose up -d --build
+# Then open http://<server>:4000 for the dashboard; the mobile app uses the same URL as its API.
+services:
+  freshmart:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+    volumes:
+      - freshmart-data:/data
+
+volumes:
+  freshmart-data:

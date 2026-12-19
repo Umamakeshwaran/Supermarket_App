@@ -1,0 +1,69 @@
+// Thin fetch wrapper for the FreshMart API.
+export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const TOKEN_KEY = 'fm_admin_token';
+
+export const auth = {
+  get token() {
+    return localStorage.getItem(TOKEN_KEY);
+  },
+  set(token) {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  },
+};
+
+export async function api(path, { method = 'GET', body, raw = false } = {}) {
+  const headers = {};
+  if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
+  const isForm = body instanceof FormData;
+  if (body && !isForm) headers['Content-Type'] = 'application/json';
+  const res = await fetch(`${API_URL}/api${path}`, {
+    method,
+    headers,
+    body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
+  });
+  if (res.status === 401 && !path.startsWith('/admin/login')) {
+    auth.set(null);
+    window.location.href = '/login';
+    throw new Error('Session expired');
+  }
+  if (raw) {
+    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    return res;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+/** Download a CSV report with the auth header. */
+export async function downloadCsv(path, filename) {
+  const res = await api(path, { raw: true });
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export const inr = (n) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(n || 0));
+
+export const dt = (iso) =>
+  iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
+export const dateLabel = (ymd) =>
+  ymd ? new Date(`${ymd}T00:00:00+05:30`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) : '—';
+
+export const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+
+export const STATUS = {
+  PENDING: { label: 'Pending', tone: 'amber' },
+  CONFIRMED: { label: 'Confirmed', tone: 'blue' },
+  PREPARING: { label: 'Preparing', tone: 'violet' },
+  OUT_FOR_DELIVERY: { label: 'Out for Delivery', tone: 'teal' },
+  DELIVERED: { label: 'Delivered', tone: 'green' },
+  CANCELLED: { label: 'Cancelled', tone: 'red' },
+};

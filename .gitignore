@@ -1,0 +1,26 @@
+node_modules/
+.env
+*.log
+.DS_Store
+Thumbs.db
+
+# backend runtime data (database + uploaded images)
+backend/data/
+
+# builds
+admin/dist/
+mobile/.expo/
+mobile/dist/
+mobile/android/
+mobile/ios/
+
+# signing material / store credentials: never commit
+secrets/
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+play-service-account*.json

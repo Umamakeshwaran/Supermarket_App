@@ -4,12 +4,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useBranch } from '../context/BranchContext';
 import { Button, Empty, ProductImage, Stepper, Tap } from '../components/ui';
 import { colors, dateLabel, font, inr, radius, shadow } from '../theme';
 
 function CheckoutSheet({ visible, onClose, navigation }) {
   const { user } = useAuth();
   const cart = useCart();
+  const { branch, version } = useBranch();
   const [options, setOptions] = useState(null);
   const [type, setType] = useState(null); // IMMEDIATE | REGULAR
   const [date, setDate] = useState(null);
@@ -30,10 +32,10 @@ function CheckoutSheet({ visible, onClose, navigation }) {
         setOptions(o);
         const firstDay = o.regular.days.find((d) => d.available);
         if (firstDay) setDate(firstDay.date);
-        setType(o.immediate.available ? 'IMMEDIATE' : 'REGULAR');
+        setType(o.immediate.available || o.regular.enabled === false ? 'IMMEDIATE' : 'REGULAR');
       })
       .catch((e) => setError(e.message));
-  }, [visible]);
+  }, [visible, version]);
 
   useEffect(() => {
     if (!visible || !type) return;
@@ -44,7 +46,7 @@ function CheckoutSheet({ visible, onClose, navigation }) {
         cart.syncFromQuote(d.quote.items);
       })
       .catch((e) => setError(e.message));
-  }, [visible, type, cart.count]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, type, cart.count, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const day = options?.regular.days.find((d) => d.date === date);
   useEffect(() => {
@@ -59,7 +61,7 @@ function CheckoutSheet({ visible, onClose, navigation }) {
     setPlacing(true);
     setError('');
     try {
-      const body = { items, deliveryType: type, paymentPreference: payment, notes: notes.trim() || undefined, expectedTotal: quote.total };
+      const body = { items, deliveryType: type, paymentPreference: payment, notes: notes.trim() || undefined, expectedTotal: quote.total, branchId: branch?.id };
       if (type === 'REGULAR') Object.assign(body, { deliveryDate: date, slotId });
       const { order } = await api('/orders', { method: 'POST', body });
       cart.clear();
@@ -91,6 +93,14 @@ function CheckoutSheet({ visible, onClose, navigation }) {
           <ActivityIndicator color={colors.primary} style={{ margin: 40 }} />
         ) : (
           <ScrollView contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
+            {options?.branch && (
+              <View style={[s.box, { marginTop: 6 }]}>
+                <Text style={s.boxTitle}>🏬 From {options.branch.name}</Text>
+                <Text style={s.boxText}>{options.branch.address}{options.branch.area ? `, ${options.branch.area}` : ''}, {options.branch.city}</Text>
+                <Text style={s.boxText}>Open {options.branch.openTime}–{options.branch.closeTime}{options.branch.phone ? ` · 📞 ${options.branch.phone}` : ''}</Text>
+                <Text style={s.link} onPress={() => { onClose(); navigation.navigate('BranchPicker'); }}>Change branch</Text>
+              </View>
+            )}
             <Text style={s.group}>1 · Choose delivery</Text>
             {options && (
               <View style={{ gap: 10 }}>
@@ -111,11 +121,12 @@ function CheckoutSheet({ visible, onClose, navigation }) {
                   </View>
                   <Text style={s.optionPrice}>{inr(options.immediate.charge)}</Text>
                 </Tap>
-                <Tap onPress={() => setType('REGULAR')} style={[s.option, type === 'REGULAR' && s.optionOn]} accessibilityLabel="Regular delivery">
+                <Tap onPress={() => options.regular.enabled !== false && setType('REGULAR')} disabled={options.regular.enabled === false}
+                  style={[s.option, type === 'REGULAR' && s.optionOn, options.regular.enabled === false && { opacity: 0.5 }]} accessibilityLabel="Regular delivery">
                   <Text style={s.optionIcon}>📅</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={s.optionTitle}>Regular Delivery</Text>
-                    <Text style={s.optionSub}>Pick a date & time slot{options.regular.freeAbove ? ` · FREE above ${inr(options.regular.freeAbove)}` : ''}</Text>
+                    <Text style={s.optionSub}>{options.regular.enabled === false ? 'Not offered by this branch right now' : `Pick a date & time slot${options.regular.freeAbove ? ` · FREE above ${inr(options.regular.freeAbove)}` : ''}`}</Text>
                   </View>
                   <Text style={s.optionPrice}>{quote && type === 'REGULAR' ? (quote.deliveryCharge ? inr(quote.deliveryCharge) : 'FREE') : inr(options.regular.charge)}</Text>
                 </Tap>
@@ -169,7 +180,14 @@ function CheckoutSheet({ visible, onClose, navigation }) {
                       <Text style={s.sumAmt}>{inr(i.lineTotal)}</Text>
                     </View>
                   ))}
-                  {quote.problems.map((p) => <Text key={p.productId} style={s.problem}>⚠️ {p.message}</Text>)}
+                  {quote.problems.map((p) => (
+                    <Text key={p.productId} style={s.problem}>
+                      ⚠️ {p.message}{' '}
+                      {p.unavailable ? <Text style={s.link} onPress={() => cart.remove(p.productId)}>Remove</Text>
+                        : p.available > 0 ? <Text style={s.link} onPress={() => cart.setQuantity(p.productId, p.available)}>Use {p.available}</Text>
+                        : p.available === 0 ? <Text style={s.link} onPress={() => cart.remove(p.productId)}>Remove</Text> : null}
+                    </Text>
+                  ))}
                   <View style={s.divider} />
                   <View style={s.totRow}><Text style={s.totLabel}>Items total ({quote.itemCount})</Text><Text style={s.totVal}>{inr(quote.subtotal)}</Text></View>
                   {quote.savings > 0 && <View style={s.totRow}><Text style={[s.totLabel, { color: colors.primaryDark }]}>You save</Text><Text style={[s.totVal, { color: colors.primaryDark }]}>{inr(quote.savings)}</Text></View>}
@@ -213,6 +231,7 @@ function CheckoutSheet({ visible, onClose, navigation }) {
 
 export default function CartScreen({ navigation }) {
   const cart = useCart();
+  const { branch } = useBranch();
   const [checkout, setCheckout] = useState(false);
 
   const confirmRemove = (item) =>
@@ -253,6 +272,7 @@ export default function CartScreen({ navigation }) {
             ListFooterComponent={
               <View style={s.bill}>
                 <Text style={s.billTitle}>Bill details</Text>
+                {branch && <Text style={s.muted}>Prices and stock at {branch.name}</Text>}
                 <View style={s.totRow}><Text style={s.totLabel}>Items ({cart.count})</Text><Text style={s.totVal}>{inr(cart.subtotal)}</Text></View>
                 {cart.savings > 0 && <View style={s.totRow}><Text style={[s.totLabel, { color: colors.primaryDark }]}>Total savings</Text><Text style={[s.totVal, { color: colors.primaryDark }]}>− {inr(cart.savings)}</Text></View>}
                 <View style={s.totRow}><Text style={s.totLabel}>Delivery</Text><Text style={s.muted}>Calculated at checkout</Text></View>

@@ -3,6 +3,7 @@ import { Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { Button, Input, Tap } from '../components/ui';
 import { AddressFields, validateAddress } from './AuthScreens';
 import { colors, font, radius, shadow } from '../theme';
@@ -18,6 +19,7 @@ function Row({ icon, label, onPress, danger }) {
 }
 
 export function AccountScreen({ navigation }) {
+  const { branch } = useBranch();
   const { user, logout } = useAuth();
   const a = user.address;
   return (
@@ -39,6 +41,7 @@ export function AccountScreen({ navigation }) {
         </View>
         <View style={s.card}>
           <Row icon="✏️" label="Edit profile & address" onPress={() => navigation.navigate('EditProfile')} />
+          <Row icon="🏬" label={`Your branch: ${branch?.name || 'choose one'}`} onPress={() => navigation.navigate('BranchPicker')} />
           <Row icon="🧾" label="My orders" onPress={() => navigation.navigate('Orders')} />
           <Row icon="🔒" label="Change password" onPress={() => navigation.navigate('ChangePassword')} />
           <Row icon="📄" label="Privacy policy" onPress={() => Linking.openURL(`${BASE_URL}/privacy`)} />

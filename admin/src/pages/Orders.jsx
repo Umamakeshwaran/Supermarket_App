@@ -57,6 +57,7 @@ export function OrderDetail({ id, onClose, onChanged }) {
         <span className={`badge ${o.deliveryType === 'IMMEDIATE' ? 'tone-red' : 'tone-blue'}`}>
           {o.deliveryType === 'IMMEDIATE' ? `⚡ Immediate · ~${o.etaMinutes} min` : `📅 ${dateLabel(o.deliveryDate)} · ${o.slotLabel}`}
         </span>
+        {o.branch && <span className="branch-tag">🏬 {o.branch.name}</span>}
         <span className="muted">Placed {dt(o.createdAt)}</span>
       </div>
 
@@ -72,6 +73,12 @@ export function OrderDetail({ id, onClose, onChanged }) {
             Open in Google Maps ↗
           </a>
           {o.notes && <><h4>Customer note</h4><p className="note">{o.notes}</p></>}
+          {o.branch && (
+            <>
+              <h4>Delivering branch</h4>
+              <p className="small">{o.branch.name}<br />{o.branch.address}, {o.branch.city} – {o.branch.pincode}{o.branch.phone && <><br />📞 {o.branch.phone}</>}</p>
+            </>
+          )}
         </div>
         <div className="card flat">
           <h4>Items ({o.itemCount})</h4>
@@ -198,7 +205,7 @@ export default function Orders() {
     return p.toString();
   }, [status, paymentStatus, search, deliveryType, page]);
   const { data, error, loading, reload } = useApi(`/admin/orders?${query}`);
-  const { onLive } = useApp();
+  const { onLive, branch, branchName } = useApp();
   useEffect(() => onLive(() => reload()), [onLive, reload]);
 
   const setParam = (k, v) => {
@@ -214,7 +221,7 @@ export default function Orders() {
 
   return (
     <>
-      <PageHead title="Orders" subtitle="New orders appear here instantly" />
+      <PageHead title="Orders" subtitle={`${branch ? branchName(branch) : 'All branches'} · new orders appear here instantly`} />
       <div className="tabs">
         {TABS.map((t) => (
           <button key={t} className={`tab ${status === t ? 'active' : ''}`} onClick={() => setParam('status', t)}>
@@ -243,12 +250,13 @@ export default function Orders() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Order</th><th>Customer</th><th>Items</th><th>Delivery preference</th><th>Value</th><th>Payment</th><th>Status</th><th>Placed</th></tr>
+                <tr><th>Order</th>{!branch && <th>Branch</th>}<th>Customer</th><th>Items</th><th>Delivery preference</th><th>Value</th><th>Payment</th><th>Status</th><th>Placed</th></tr>
               </thead>
               <tbody>
                 {data.orders.map((o) => (
                   <tr key={o.id} className="clickable" onClick={() => setParam('open', o.id)}>
                     <td className="mono">{o.orderNo}</td>
+                    {!branch && <td><span className="branch-tag">{o.branchName || '—'}</span></td>}
                     <td>{o.contactName}<br /><small className="muted">{o.contactMobile}</small></td>
                     <td>{o.itemCount}</td>
                     <td>{o.deliveryType === 'IMMEDIATE' ? <span className="badge tone-red">⚡ Immediate</span> : <span>📅 {dateLabel(o.deliveryDate)}<br /><small className="muted">{o.slotLabel}</small></span>}</td>

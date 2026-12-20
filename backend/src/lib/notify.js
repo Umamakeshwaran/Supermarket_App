@@ -29,21 +29,32 @@ async function sendPush(tokens, title, body, data = {}) {
 }
 
 /** Persist an admin notification, broadcast it to open dashboards and push it to admins' phones. */
-function notifyAdmins({ type, title, body, orderId = null, productId = null, payload = {} }) {
+// Socket rooms: every Super Admin joins 'admins:all'; a branch manager joins 'branch:<id>'.
+const adminRooms = (branchId) => (branchId ? ['admins:all', `branch:${branchId}`] : ['admins:all']);
+
+/**
+ * Persist an admin notification, broadcast it to open dashboards and push it to phones:
+ * Super Admins get every alert; branch managers get the alerts of their branch.
+ */
+function notifyAdmins({ type, title, body, orderId = null, productId = null, branchId = null, payload = {} }) {
   const info = q.run(
-    'INSERT INTO admin_notifications (type, title, body, order_id, product_id) VALUES (?, ?, ?, ?, ?)',
-    type, title, body, orderId, productId
+    'INSERT INTO admin_notifications (type, title, body, order_id, product_id, branch_id) VALUES (?, ?, ?, ?, ?, ?)',
+    type, title, body, orderId, productId, branchId
   );
   const notification = q.get('SELECT * FROM admin_notifications WHERE id = ?', info.lastInsertRowid);
-  if (io) io.to('admins').emit('notification', { ...notification, payload });
-  const tokens = q.all('SELECT push_token FROM admins WHERE push_token IS NOT NULL').map((r) => r.push_token);
-  sendPush(tokens, title, body, { admin: true, type, orderId, productId });
+  if (io) io.to(adminRooms(branchId)).emit('notification', { ...notification, payload });
+  const tokens = q.all(
+    `SELECT push_token FROM admins WHERE push_token IS NOT NULL
+        AND (role != 'BRANCH_MANAGER' OR (? IS NOT NULL AND branch_id = ?))`,
+    branchId, branchId
+  ).map((r) => r.push_token);
+  sendPush(tokens, title, body, { admin: true, type, orderId, productId, branchId });
   return notification;
 }
 
-/** Broadcast a non-persisted event to admins (e.g. order list refresh). */
-function emitAdmins(event, data) {
-  if (io) io.to('admins').emit(event, data);
+/** Broadcast a non-persisted event (e.g. order list refresh) to Super Admins and the branch's managers. */
+function emitAdmins(event, data, branchId = null) {
+  if (io) io.to(adminRooms(branchId)).emit(event, data);
 }
 
 /** Emit to a specific customer's socket room (used when the app is open). */

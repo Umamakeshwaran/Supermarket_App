@@ -15,9 +15,11 @@ export default function Inventory() {
   const q = new URLSearchParams();
   if (stock) q.set('stock', stock);
   if (search) q.set('search', search);
-  const { data, error, loading, reload, setData } = useApi(`/admin/products?${q}`);
+  const { data, error, loading, reload, setData } = useApi(`/admin/inventory?${q}`);
   const log = useApi(showLog ? '/admin/inventory/movements' : null);
-  const { toast } = useApp();
+  const { toast, branch, branchName } = useApp();
+  const showBranch = !branch; // all branches: one row per branch and product
+  const same = (x, p) => x.id === p.id && x.branchId === p.branchId;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -28,8 +30,8 @@ export default function Inventory() {
     try {
       await optimistic(
         setData,
-        (d) => ({ ...d, products: d.products.map((x) => (x.id === product.id ? withStock(x, target) : x)) }),
-        () => api(`/admin/inventory/${product.id}/adjust`, { method: 'POST', body: { mode, quantity: n, note: adjust.note || undefined } })
+        (d) => ({ ...d, items: d.items.map((x) => (same(x, product) ? withStock(x, target) : x)) }),
+        () => api(`/admin/inventory/${product.id}/adjust`, { method: 'POST', body: { mode, quantity: n, note: adjust.note || undefined, branchId: product.branchId } })
       );
       toast('Stock updated', 'success');
     } catch (err) {
@@ -41,8 +43,8 @@ export default function Inventory() {
     try {
       await optimistic(
         setData,
-        (d) => ({ ...d, products: d.products.map((x) => (x.id === p.id ? withStock(x, x.stock + n) : x)) }),
-        () => api(`/admin/inventory/${p.id}/adjust`, { method: 'POST', body: { mode: 'add', quantity: n, note: 'Quick restock' } })
+        (d) => ({ ...d, items: d.items.map((x) => (same(x, p) ? withStock(x, x.stock + n) : x)) }),
+        () => api(`/admin/inventory/${p.id}/adjust`, { method: 'POST', body: { mode: 'add', quantity: n, note: 'Quick restock', branchId: p.branchId } })
       );
     } catch (err) {
       toast(err.message, 'danger');
@@ -51,7 +53,7 @@ export default function Inventory() {
 
   return (
     <>
-      <PageHead title="Inventory" subtitle="Stock levels update automatically when orders are placed or cancelled">
+      <PageHead title="Inventory" subtitle={`${branch ? branchName(branch) : 'All branches'} · stock updates automatically when orders are placed or cancelled`}>
         <button className="btn ghost" onClick={() => setShowLog(true)}>Stock movement log</button>
       </PageHead>
       <div className="tabs">
@@ -63,15 +65,16 @@ export default function Inventory() {
         <input type="search" placeholder="Search products…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <ErrorBox error={error} onRetry={reload} />
-      {loading && !data ? <Loader /> : data && data.products.length === 0 ? <Empty icon="📦" title="Nothing here" >No products match this filter.</Empty> : data && (
+      {loading && !data ? <Loader /> : data && data.items.length === 0 ? <Empty icon="📦" title="Nothing here" >No products match this filter.</Empty> : data && (
         <div className="card">
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Alert at</th><th>Status</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Product</th>{showBranch && <th>Branch</th>}<th>Category</th><th>Price</th><th>Stock</th><th>Alert at</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>
-                {data.products.map((p) => (
-                  <tr key={p.id}>
+                {data.items.map((p) => (
+                  <tr key={`${p.branchId}-${p.id}`}>
                     <td><div className="row"><Thumb imageUrl={p.imageUrl} emoji={p.emoji} size={34} /><span>{p.name}<br /><small className="muted">{p.unit}</small></span></div></td>
+                    {showBranch && <td><span className="branch-tag">{p.branchName}</span></td>}
                     <td>{p.categoryName}</td>
                     <td>{inr(p.price)}</td>
                     <td><strong>{p.stock}</strong></td>
@@ -91,7 +94,7 @@ export default function Inventory() {
         </div>
       )}
       {adjust && (
-        <Modal title={`Adjust stock · ${adjust.product.name}`} onClose={() => setAdjust(null)}
+        <Modal title={`Adjust stock · ${adjust.product.name} · ${adjust.product.branchName}`} onClose={() => setAdjust(null)}
           footer={<><button className="btn ghost" onClick={() => setAdjust(null)}>Cancel</button><button className="btn primary" form="af">Update stock</button></>}>
           <p>Current stock: <strong>{adjust.product.stock}</strong> {adjust.product.unit}</p>
           <form id="af" onSubmit={submit} className="form-grid">
@@ -112,12 +115,13 @@ export default function Inventory() {
           {log.loading ? <Loader /> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>When</th><th>Product</th><th>Change</th><th>Reason</th><th>Reference</th><th>Stock after</th></tr></thead>
+                <thead><tr><th>When</th><th>Product</th>{showBranch && <th>Branch</th>}<th>Change</th><th>Reason</th><th>Reference</th><th>Stock after</th></tr></thead>
                 <tbody>
                   {(log.data?.movements || []).map((m) => (
                     <tr key={m.id}>
                       <td className="muted">{dt(m.created_at)}</td>
                       <td>{m.product_name}</td>
+                      {showBranch && <td>{m.branch_name || '—'}</td>}
                       <td className={m.change > 0 ? 'green' : 'red'}>{m.change > 0 ? `+${m.change}` : m.change}</td>
                       <td>{REASON[m.reason] || m.reason}</td>
                       <td className="mono small">{m.reference}</td>

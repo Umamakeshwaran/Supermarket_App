@@ -5,6 +5,12 @@ const fmt = require('./format');
 const { istDate } = require('./time');
 const { money, deliveryCharge, immediateAvailability, isSlotAvailable } = require('./delivery');
 const { notifyAdmins, emitAdmins, emitUser, pushToUser } = require('./notify');
+const { getBranch, servesPincode } = require('./branches');
+
+// Product columns plus the branch's own price, MRP, stock and low-stock level.
+const BRANCH_PRODUCT_COLS = `p.id, p.name, p.description, p.category_id, p.unit, p.max_per_order, p.image_url, p.emoji,
+  p.is_featured, p.is_active, p.created_at, p.updated_at,
+  bp.branch_id, bp.price, bp.mrp, bp.stock, bp.low_stock_threshold, bp.is_available`;
 
 const STATUSES = ['PENDING', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
 const STATUS_LABEL = {
@@ -38,10 +44,12 @@ function newOrderNo() {
 }
 
 /**
- * Price a cart against live stock and prices.
+ * Price a cart against the branch's live stock and prices.
  * items: [{ productId, quantity }]
  */
-function quote(items, deliveryType, settings = getSettings()) {
+function quote(items, deliveryType, settings = getSettings(), branchId) {
+  const branch = getBranch(branchId);
+  if (!branch) throw new HttpError(400, 'Choose a branch first');
   if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'Your cart is empty');
   const merged = new Map();
   for (const it of items) {
@@ -55,19 +63,24 @@ function quote(items, deliveryType, settings = getSettings()) {
   // One query for the whole cart (was one query per item).
   const ids = [...merged.keys()];
   const byId = new Map(
-    q.all(`SELECT * FROM products WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).map((p) => [p.id, p])
+    q.all(
+      `SELECT ${BRANCH_PRODUCT_COLS} FROM products p
+         JOIN branch_products bp ON bp.product_id = p.id AND bp.branch_id = ?
+        WHERE p.id IN (${ids.map(() => '?').join(',')})`,
+      branch.id, ...ids
+    ).map((p) => [p.id, p])
   );
   for (const [id, qty] of merged) {
     const p = byId.get(id);
-    if (!p || !p.is_active) {
-      problems.push({ productId: id, message: 'This product is no longer available' });
+    if (!p || !p.is_active || !p.is_available) {
+      problems.push({ productId: id, message: `This product is not sold at ${branch.name}`, unavailable: true });
       continue;
     }
     if (p.stock <= 0) {
-      problems.push({ productId: id, message: `${p.name} is out of stock` });
+      problems.push({ productId: id, message: `${p.name} is out of stock at ${branch.name}`, available: 0 });
       continue;
     }
-    if (qty > p.stock) problems.push({ productId: id, message: `Only ${p.stock} of ${p.name} left`, available: p.stock });
+    if (qty > p.stock) problems.push({ productId: id, message: `Only ${p.stock} of ${p.name} left at ${branch.name}`, available: p.stock });
     if (qty > p.max_per_order) problems.push({ productId: id, message: `Max ${p.max_per_order} of ${p.name} per order`, available: p.max_per_order });
     lines.push({
       product: p,
@@ -81,6 +94,7 @@ function quote(items, deliveryType, settings = getSettings()) {
   const type = deliveryType === 'IMMEDIATE' ? 'IMMEDIATE' : 'REGULAR';
   const charge = deliveryCharge(subtotal, type, settings);
   return {
+    branch,
     lines,
     problems,
     itemCount: lines.reduce((s, l) => s + l.quantity, 0),
@@ -94,6 +108,8 @@ function quote(items, deliveryType, settings = getSettings()) {
 
 function quoteResponse(qt) {
   return {
+    branchId: qt.branch.id,
+    branchName: qt.branch.name,
     items: qt.lines.map((l) => ({
       productId: l.product.id,
       name: l.product.name,
@@ -117,67 +133,78 @@ function quoteResponse(qt) {
 }
 
 function loadOrder(id) {
-  const o = q.get('SELECT * FROM orders WHERE id = ?', id);
+  const o = q.get('SELECT o.*, b.name AS branch_name FROM orders o LEFT JOIN branches b ON b.id = o.branch_id WHERE o.id = ?', id);
   if (!o) return null;
   const items = q.all('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', id);
   const history = q.all('SELECT * FROM order_status_history WHERE order_id = ? ORDER BY id', id);
-  return fmt.order(o, items, history);
+  const order = fmt.order(o, items, history);
+  const b = getBranch(o.branch_id);
+  order.branch = b ? { id: b.id, name: b.name, address: b.address, area: b.area, city: b.city, pincode: b.pincode, phone: b.phone } : null;
+  return order;
 }
 
-function adjustStock(productId, change, reason, reference) {
-  return adjustStockMany([{ productId, change }], reason, reference).get(productId);
+function adjustStock(branchId, productId, change, reason, reference) {
+  return adjustStockMany(branchId, [{ productId, change }], reason, reference).get(productId);
 }
 
 /**
- * Apply several stock changes with one UPDATE and one INSERT (instead of 3 queries per product).
- * changes: [{ productId, change }]. Returns Map(productId -> { id, name, stock, low_stock_threshold }).
+ * Apply several stock changes at one branch with one UPDATE and one INSERT.
+ * changes: [{ productId, change }]. Returns Map(productId -> { id, name, stock, low_stock_threshold, branch_id }).
  */
-function adjustStockMany(changes, reason, reference) {
+function adjustStockMany(branchId, changes, reason, reference) {
   const list = changes.filter((c) => c.productId && c.change);
-  if (!list.length) return new Map();
+  if (!list.length || !branchId) return new Map();
   const values = list.map(() => '(?, ?)').join(', ');
   const rows = q.all(
     `WITH ch(id, delta) AS (VALUES ${values})
-     UPDATE products SET stock = stock + ch.delta, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-       FROM ch WHERE products.id = ch.id
-     RETURNING products.id AS id, products.name AS name, products.stock AS stock, products.low_stock_threshold AS low_stock_threshold`,
-    ...list.flatMap((c) => [c.productId, c.change])
+     UPDATE branch_products SET stock = stock + ch.delta, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       FROM ch WHERE branch_products.branch_id = ? AND branch_products.product_id = ch.id
+     RETURNING branch_products.product_id AS id, branch_products.stock AS stock,
+               branch_products.low_stock_threshold AS low_stock_threshold, branch_products.branch_id AS branch_id`,
+    ...list.flatMap((c) => [c.productId, c.change]), branchId
   );
+  if (rows.length) {
+    const names = new Map(q.all(`SELECT id, name FROM products WHERE id IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id)).map((r) => [r.id, r.name]));
+    for (const r of rows) r.name = names.get(r.id);
+  }
   const after = new Map(rows.map((r) => [r.id, r]));
   const moved = list.filter((c) => after.has(c.productId));
   if (moved.length) {
     q.run(
-      `INSERT INTO stock_movements (product_id, change, reason, reference, stock_after) VALUES ${moved.map(() => '(?, ?, ?, ?, ?)').join(', ')}`,
-      ...moved.flatMap((c) => [c.productId, c.change, reason, reference, after.get(c.productId).stock])
+      `INSERT INTO stock_movements (branch_id, product_id, change, reason, reference, stock_after) VALUES ${moved.map(() => '(?, ?, ?, ?, ?, ?)').join(', ')}`,
+      ...moved.flatMap((c) => [branchId, c.productId, c.change, reason, reference, after.get(c.productId).stock])
     );
   }
   return after;
 }
 
-/** Raise a low/out-of-stock alert when a product crosses its threshold downward. */
+/** Raise a low/out-of-stock alert (with the branch name) when a branch's stock crosses its threshold downward. */
 function stockAlert(before, after) {
+  const b = getBranch(after.branch_id);
+  const where = b ? ` · ${b.name}` : '';
   if (after.stock <= 0 && before > 0) {
-    notifyAdmins({ type: 'OUT_OF_STOCK', title: `Out of stock: ${after.name}`, body: 'Restock to keep selling this item.', productId: after.id });
+    notifyAdmins({ type: 'OUT_OF_STOCK', title: `Out of stock: ${after.name}${where}`, body: 'Restock to keep selling this item.', productId: after.id, branchId: after.branch_id });
   } else if (after.stock <= after.low_stock_threshold && before > after.low_stock_threshold) {
-    notifyAdmins({ type: 'LOW_STOCK', title: `Low stock: ${after.name}`, body: `Only ${after.stock} left (alert at ${after.low_stock_threshold}).`, productId: after.id });
+    notifyAdmins({ type: 'LOW_STOCK', title: `Low stock: ${after.name}${where}`, body: `Only ${after.stock} left (alert at ${after.low_stock_threshold}).`, productId: after.id, branchId: after.branch_id });
   }
 }
 
-/** Create an order: validates stock, delivery choice and reserves stock atomically. */
-function placeOrder(user, body) {
+/** Create an order at a branch: validates the delivery area, stock and delivery choice and reserves stock atomically. */
+function placeOrder(user, body, branch) {
   const settings = getSettings();
+  if (!branch || !branch.is_active) throw new HttpError(409, 'This branch is not taking orders right now. Please choose another branch.');
   const deliveryType = body.deliveryType;
   let deliveryDate = null;
   let slot = null;
   let eta = null;
 
   if (deliveryType === 'IMMEDIATE') {
-    const imm = immediateAvailability(settings);
+    const imm = immediateAvailability(settings, new Date(), branch);
     if (!imm.available) throw new HttpError(409, `Immediate delivery unavailable: ${imm.reason}`);
     deliveryDate = istDate();
     eta = imm.etaMinutes;
   } else {
-    const check = isSlotAvailable(body.deliveryDate, body.slotId, settings);
+    const check = isSlotAvailable(body.deliveryDate, body.slotId, settings, new Date(), branch);
     if (!check.ok) throw new HttpError(409, check.reason);
     deliveryDate = body.deliveryDate;
     slot = check.slot;
@@ -187,10 +214,13 @@ function placeOrder(user, body) {
     line1: user.address_line1, line2: user.address_line2, landmark: user.landmark,
     city: user.city, state: user.state, pincode: user.pincode,
   };
+  if (!servesPincode(branch, address.pincode)) {
+    throw new HttpError(409, `${branch.name} does not deliver to PIN code ${address.pincode}. Please choose another branch.`);
+  }
 
   const stockAlerts = []; // raised after the transaction commits
   const orderId = tx(() => {
-    const qt = quote(body.items, deliveryType, settings);
+    const qt = quote(body.items, deliveryType, settings, branch.id);
     if (qt.problems.length) throw new HttpError(409, qt.problems[0].message, qt.problems);
     if (qt.subtotal < qt.minOrderAmount) throw new HttpError(400, `Minimum order amount is ₹${qt.minOrderAmount}`);
     if (body.expectedTotal !== undefined && Math.abs(Number(body.expectedTotal) - qt.total) > 0.009) {
@@ -199,11 +229,11 @@ function placeOrder(user, body) {
 
     const orderNo = newOrderNo();
     const info = q.run(
-      `INSERT INTO orders (order_no, user_id, status, delivery_type, delivery_date, slot_id, slot_label, eta_minutes,
+      `INSERT INTO orders (order_no, user_id, branch_id, status, delivery_type, delivery_date, slot_id, slot_label, eta_minutes,
          address_json, contact_name, contact_mobile, item_count, subtotal, savings, delivery_charge, total,
          payment_preference, notes)
-       VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      orderNo, user.id, deliveryType, deliveryDate, slot && slot.id,
+       VALUES (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      orderNo, user.id, branch.id, deliveryType, deliveryDate, slot && slot.id,
       slot ? `${slot.label} (${slot.startTime}–${slot.endTime})` : null, eta,
       JSON.stringify(address), user.name, user.mobile, qt.itemCount, qt.subtotal, qt.savings,
       qt.deliveryCharge, qt.total, body.paymentPreference, body.notes
@@ -218,7 +248,7 @@ function placeOrder(user, body) {
         l.product.price, l.product.mrp, l.quantity, l.lineTotal,
       ])
     );
-    const after = adjustStockMany(qt.lines.map((l) => ({ productId: l.product.id, change: -l.quantity })), 'ORDER', orderNo);
+    const after = adjustStockMany(branch.id, qt.lines.map((l) => ({ productId: l.product.id, change: -l.quantity })), 'ORDER', orderNo);
     for (const l of qt.lines) stockAlerts.push([l.product.stock, after.get(l.product.id)]);
     q.run(
       'INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)',
@@ -235,12 +265,13 @@ function placeOrder(user, body) {
     : `${order.deliveryDate} ${order.slotLabel}`;
   notifyAdmins({
     type: 'NEW_ORDER',
-    title: `New order ${order.orderNo} · ₹${order.total.toFixed(2)}`,
-    body: `${order.contactName} (${order.contactMobile}) · ${order.itemCount} items · ${when} · ${order.paymentPreference} on delivery`,
+    title: `New order ${order.orderNo} · ₹${order.total.toFixed(2)} · ${branch.name}`,
+    body: `${branch.name} · ${order.contactName} (${order.contactMobile}) · ${order.itemCount} items · ${when} · ${order.paymentPreference} on delivery`,
     orderId,
+    branchId: branch.id,
     payload: { order },
   });
-  emitAdmins('order:new', { order });
+  emitAdmins('order:new', { order }, branch.id);
   return order;
 }
 
@@ -267,7 +298,7 @@ function changeStatus(orderId, nextStatus, { actor, note, isCustomer = false } =
     q.run('INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)', orderId, nextStatus, note, actor);
     if (nextStatus === 'CANCELLED') {
       const items = q.all('SELECT product_id, quantity FROM order_items WHERE order_id = ?', orderId);
-      adjustStockMany(items.map((it) => ({ productId: it.product_id, change: it.quantity })), 'CANCEL', current.order_no);
+      adjustStockMany(current.branch_id, items.map((it) => ({ productId: it.product_id, change: it.quantity })), 'CANCEL', current.order_no);
     }
   });
 
@@ -275,9 +306,10 @@ function changeStatus(orderId, nextStatus, { actor, note, isCustomer = false } =
   if (isCustomer) {
     notifyAdmins({
       type: 'ORDER_CANCELLED',
-      title: `Order ${order.orderNo} cancelled by customer`,
+      title: `Order ${order.orderNo} cancelled by customer${order.branchName ? ` · ${order.branchName}` : ''}`,
       body: note || 'No reason given',
       orderId,
+      branchId: current.branch_id,
     });
   } else {
     const messages = {
@@ -289,12 +321,12 @@ function changeStatus(orderId, nextStatus, { actor, note, isCustomer = false } =
     };
     pushToUser(order.userId, `Order ${order.orderNo}: ${STATUS_LABEL[nextStatus]}`, messages[nextStatus] || '', { orderId });
   }
-  emitAdmins('order:updated', { order });
+  emitAdmins('order:updated', { order }, current.branch_id);
   emitUser(order.userId, 'order:updated', { order });
   return order;
 }
 
 module.exports = {
   STATUSES, STATUS_LABEL, TRANSITIONS, CUSTOMER_CANCELLABLE,
-  quote, quoteResponse, placeOrder, changeStatus, loadOrder, adjustStock, adjustStockMany, stockAlert,
+  quote, quoteResponse, placeOrder, changeStatus, loadOrder, adjustStock, adjustStockMany, stockAlert, BRANCH_PRODUCT_COLS,
 };

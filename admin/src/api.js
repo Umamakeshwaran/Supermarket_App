@@ -12,7 +12,21 @@ export const auth = {
   },
 };
 
+// The branch the Super Admin is looking at ('' = all branches). Sent with every admin request as ?branch=;
+// the server ignores it for branch managers, who always see their own branch.
+const BRANCH_KEY = 'fm_admin_branch';
+export const branchPref = {
+  get: () => localStorage.getItem(BRANCH_KEY) || '',
+  set: (id) => (id ? localStorage.setItem(BRANCH_KEY, String(id)) : localStorage.removeItem(BRANCH_KEY)),
+};
+function withBranch(path) {
+  const b = branchPref.get();
+  if (!b || !path.startsWith('/admin/') || path.startsWith('/admin/login') || /[?&]branch=/.test(path)) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}branch=${b}`;
+}
+
 export async function api(path, { method = 'GET', body, raw = false } = {}) {
+  path = withBranch(path);
   const headers = {};
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
   const isForm = body instanceof FormData;

@@ -21,7 +21,7 @@ function Stat({ icon, label, value, tone, to, sub }) {
 
 export default function Dashboard() {
   const { data, error, loading, reload } = useApi('/admin/dashboard');
-  const { onLive } = useApp();
+  const { onLive, branch, branchName, setBranch, isSuper } = useApp();
   useEffect(() => onLive(() => reload()), [onLive, reload]);
 
   if (loading && !data) return <Loader />;
@@ -31,7 +31,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHead title="Dashboard" subtitle="Today at a glance" />
+      <PageHead title="Dashboard" subtitle={`Today at a glance · ${branch ? branchName(branch) : 'all branches'}`} />
       <div className="stats-grid">
         <Stat icon="💰" label="Total sales (delivered)" value={inr(s.totalSales)} tone="green" to="/reports" sub={`Today ${inr(s.todaySales)}`} />
         <Stat icon="🆕" label="New orders" value={s.newOrders} tone="amber" to="/orders?status=PENDING" sub={`${s.todayOrders} placed today`} />
@@ -43,6 +43,31 @@ export default function Dashboard() {
       {s.paymentsPending > 0 && (
         <div className="alert warn">
           {inr(s.paymentsPending)} delivered but not yet marked paid. <Link to="/orders?status=DELIVERED&paymentStatus=PENDING">Review payments →</Link>
+        </div>
+      )}
+
+      {data.byBranch.length > 0 && (
+        <div className="card">
+          <div className="card-head"><h3>Branches today</h3><span className="muted small">Tap a branch to see only its figures</span></div>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Branch</th><th>Today's sales</th><th>Orders today</th><th>New</th><th>Pending deliveries</th><th>Low stock</th><th>Out of stock</th><th>Delivered sales</th></tr></thead>
+              <tbody>
+                {data.byBranch.map((b) => (
+                  <tr key={b.branchId} className={isSuper ? 'clickable' : ''} onClick={() => isSuper && setBranch(String(b.branchId))}>
+                    <td><strong>{b.name}</strong>{!b.isActive && <small className="muted"> · closed</small>}</td>
+                    <td>{inr(b.todaySales)}</td>
+                    <td>{b.todayOrders}</td>
+                    <td>{b.newOrders > 0 ? <span className="badge tone-amber">{b.newOrders}</span> : 0}</td>
+                    <td>{b.pendingDeliveries}</td>
+                    <td>{b.lowStock > 0 ? <span className="badge tone-amber">{b.lowStock}</span> : 0}</td>
+                    <td>{b.outOfStock > 0 ? <span className="badge tone-red">{b.outOfStock}</span> : 0}</td>
+                    <td>{inr(b.totalSales)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -79,9 +104,9 @@ export default function Dashboard() {
           ) : (
             <ul className="list">
               {data.lowStock.map((p) => (
-                <li key={p.id}>
+                <li key={`${p.branch_id}-${p.id}`}>
                   <Thumb emoji={p.emoji} size={34} />
-                  <span className="grow">{p.name} <small className="muted">· {p.unit}</small></span>
+                  <span className="grow">{p.name} <small className="muted">· {p.unit}</small>{!branch && <><br /><small className="muted">🏬 {p.branch_name}</small></>}</span>
                   {p.stock <= 0 ? <span className="badge tone-red">Out</span> : <span className="badge tone-amber">{p.stock} left</span>}
                 </li>
               ))}
@@ -98,12 +123,13 @@ export default function Dashboard() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Order</th><th>Customer</th><th>Delivery</th><th>Amount</th><th>Status</th><th>Placed</th></tr>
+              <tr><th>Order</th>{!branch && <th>Branch</th>}<th>Customer</th><th>Delivery</th><th>Amount</th><th>Status</th><th>Placed</th></tr>
             </thead>
             <tbody>
               {data.recentOrders.map((o) => (
                 <tr key={o.id}>
                   <td><Link to={`/orders?open=${o.id}`} className="mono link">{o.order_no}</Link></td>
+                  {!branch && <td><span className="branch-tag">{o.branch_name || '—'}</span></td>}
                   <td>{o.contact_name}</td>
                   <td>{o.delivery_type === 'IMMEDIATE' ? '⚡ Immediate' : '📅 Regular'}</td>
                   <td>{inr(o.total)}</td>
@@ -111,7 +137,7 @@ export default function Dashboard() {
                   <td className="muted">{dt(o.created_at)}</td>
                 </tr>
               ))}
-              {data.recentOrders.length === 0 && <tr><td colSpan={6} className="muted center">No orders yet</td></tr>}
+              {data.recentOrders.length === 0 && <tr><td colSpan={7} className="muted center">No orders yet</td></tr>}
             </tbody>
           </table>
         </div>

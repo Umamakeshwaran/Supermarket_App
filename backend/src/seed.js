@@ -93,11 +93,12 @@ const OFFERS = [
 
 tx(() => {
   if (reset) {
+    // Branches stay (the server creates the three starter branches on first start); everything else goes.
     for (const t of ['admin_notifications', 'stock_movements', 'order_status_history', 'order_items', 'orders',
-      'offers', 'products', 'categories', 'delivery_slots', 'delivery_closed_dates', 'users', 'admins']) {
+      'offers', 'branch_products', 'products', 'categories', 'delivery_slots', 'delivery_closed_dates', 'users', 'admins']) {
       db.exec(`DELETE FROM ${t}`);
     }
-    db.exec("DELETE FROM sqlite_sequence");
+    db.exec("DELETE FROM sqlite_sequence WHERE name != 'branches'");
   }
 
   if (!q.get('SELECT 1 FROM admins LIMIT 1')) {
@@ -119,18 +120,33 @@ tx(() => {
 
   if (!q.get('SELECT 1 FROM products LIMIT 1')) {
     const catId = Object.fromEntries(q.all('SELECT id, name FROM categories').map((c) => [c.name, c.id]));
-    for (const [name, cat, price, mrp, unit, stock, emoji, featured, description] of PRODUCTS) {
+    const branches = q.all('SELECT id, name FROM branches ORDER BY sort_order, id');
+    PRODUCTS.forEach(([name, cat, price, mrp, unit, stock, emoji, featured, description], i) => {
       const info = q.run(
         `INSERT INTO products (name, description, category_id, price, mrp, unit, stock, low_stock_threshold, emoji, is_featured)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 10, ?, ?)`,
-        name, description, catId[cat], price, mrp, unit, stock, emoji, featured
+         VALUES (?, ?, ?, ?, ?, ?, 0, 10, ?, ?)`,
+        name, description, catId[cat], price, mrp, unit, emoji, featured
       );
-      if (stock > 0) {
-        q.run("INSERT INTO stock_movements (product_id, change, reason, reference, stock_after) VALUES (?, ?, 'INITIAL', 'Seed data', ?)",
-          info.lastInsertRowid, stock, stock);
-      }
-    }
-    console.log(`Created ${PRODUCTS.length} sample products`);
+      // Sample branch differences: the second branch carries less stock; the third sells most items,
+      // a little cheaper, and skips a few.
+      branches.forEach((b, bi) => {
+        const branchStock = bi === 0 ? stock : bi === 1 ? Math.round(stock * 0.6) : Math.round(stock * 0.8);
+        const branchPrice = bi === 2 ? Math.max(1, Math.round(price * 0.98)) : price;
+        const sold = !(bi === 2 && i % 9 === 4);
+        q.run(
+          `INSERT INTO branch_products (branch_id, product_id, price, mrp, stock, low_stock_threshold, is_available)
+           VALUES (?, ?, ?, ?, ?, 10, ?)`,
+          b.id, info.lastInsertRowid, branchPrice, mrp, branchStock, sold ? 1 : 0
+        );
+        if (branchStock > 0) {
+          q.run(
+            "INSERT INTO stock_movements (branch_id, product_id, change, reason, reference, stock_after) VALUES (?, ?, ?, 'INITIAL', 'Seed data', ?)",
+            b.id, info.lastInsertRowid, branchStock, branchStock
+          );
+        }
+      });
+    });
+    console.log(`Created ${PRODUCTS.length} sample products at ${branches.length} branches`);
   }
 
   if (!q.get('SELECT 1 FROM offers LIMIT 1')) {
@@ -143,12 +159,21 @@ tx(() => {
 
   if (config.env !== 'production' && !q.get('SELECT 1 FROM users LIMIT 1')) {
     q.run(
-      `INSERT INTO users (name, mobile, password_hash, address_line1, address_line2, landmark, city, state, pincode)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (name, mobile, password_hash, address_line1, address_line2, landmark, city, state, pincode, branch_id, lat, lng)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT MIN(id) FROM branches), 13.0878, 80.2085)`,
       'Demo Customer', '9876543210', bcrypt.hashSync('Demo@123', 10),
       'No. 12, 3rd Cross Street', 'Anna Nagar', 'Tower Park', 'Chennai', 'Tamil Nadu', '600040'
     );
     console.log('Created demo customer: 9876543210 / Demo@123');
+  }
+
+  // A demo branch manager for trying the branch-manager view (never in production).
+  if (config.env !== 'production' && !q.get("SELECT 1 FROM admins WHERE role = 'BRANCH_MANAGER'")) {
+    q.run(
+      "INSERT INTO admins (name, email, password_hash, role, branch_id) VALUES (?, ?, ?, 'BRANCH_MANAGER', (SELECT MIN(id) FROM branches))",
+      'Anna Nagar Manager', 'manager@freshmart.local', bcrypt.hashSync('Manager@123', 10)
+    );
+    console.log('Created demo branch manager: manager@freshmart.local / Manager@123');
   }
 });
 

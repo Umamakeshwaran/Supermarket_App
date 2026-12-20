@@ -15,25 +15,31 @@ function deliveryCharge(subtotal, type, settings = getSettings()) {
   return money(settings.regular_charge || 0);
 }
 
-/** Is immediate (ASAP) delivery possible right now? */
-function immediateAvailability(settings = getSettings(), now = new Date()) {
+/**
+ * Is immediate (ASAP) delivery possible right now? With a branch, its own hours, switch and ETA apply;
+ * the store-wide switch in Settings can still pause immediate delivery for every branch.
+ */
+function immediateAvailability(settings = getSettings(), now = new Date(), branch = null) {
   if (settings.immediate_enabled !== 'true') {
     return { available: false, reason: 'Immediate delivery is currently paused' };
+  }
+  if (branch && !branch.immediate_enabled) {
+    return { available: false, reason: `${branch.name} does not offer immediate delivery right now` };
   }
   const today = istDate(now);
   const closed = q.get('SELECT reason FROM delivery_closed_dates WHERE date = ?', today);
   if (closed) return { available: false, reason: closed.reason || 'Store closed today' };
   const mins = istMinutes(now);
-  const open = hhmmToMinutes(settings.store_open_time || '07:00');
-  const close = hhmmToMinutes(settings.store_close_time || '22:00');
-  const eta = Number(settings.immediate_eta_minutes || 45);
-  if (mins < open) return { available: false, reason: `Opens at ${settings.store_open_time}` };
-  if (mins + eta > close) return { available: false, reason: 'Store is closing for today' };
+  const openTime = branch ? branch.open_time : settings.store_open_time || '07:00';
+  const closeTime = branch ? branch.close_time : settings.store_close_time || '22:00';
+  const eta = Number(branch ? branch.immediate_eta_minutes : settings.immediate_eta_minutes || 45);
+  if (mins < hhmmToMinutes(openTime)) return { available: false, reason: `Opens at ${openTime}` };
+  if (mins + eta > hhmmToMinutes(closeTime)) return { available: false, reason: `${branch ? branch.name : 'Store'} is closing for today` };
   return { available: true, etaMinutes: eta };
 }
 
-/** Upcoming dates with their slots and remaining capacity. */
-function regularSchedule(settings = getSettings(), now = new Date()) {
+/** Upcoming dates with their slots and remaining capacity (slot capacity is per branch). */
+function regularSchedule(settings = getSettings(), now = new Date(), branch = null) {
   const daysAhead = Math.max(1, Number(settings.booking_days_ahead || 7));
   const cutoff = Number(settings.slot_cutoff_minutes || 60);
   const slots = q.all('SELECT * FROM delivery_slots WHERE is_active = 1 ORDER BY start_time');
@@ -48,15 +54,17 @@ function regularSchedule(settings = getSettings(), now = new Date()) {
     `SELECT delivery_date, slot_id, COUNT(*) AS n FROM orders
       WHERE delivery_type = 'REGULAR' AND delivery_date BETWEEN ? AND ?
         AND status IN (${ACTIVE_ORDER_STATUSES.map(() => '?').join(',')})
+        ${branch ? 'AND branch_id = ?' : ''}
       GROUP BY delivery_date, slot_id`,
-    today, lastDate, ...ACTIVE_ORDER_STATUSES
+    today, lastDate, ...ACTIVE_ORDER_STATUSES, ...(branch ? [branch.id] : [])
   );
+  const regularOff = branch && !branch.regular_enabled;
   const bookedMap = new Map(booked.map((b) => [`${b.delivery_date}|${b.slot_id}`, b.n]));
 
   const days = [];
   for (let i = 0; i < daysAhead; i++) {
     const date = addDays(today, i);
-    const isClosed = closed.has(date);
+    const isClosed = closed.has(date) || regularOff;
     const daySlots = slots.map((s) => {
       const used = bookedMap.get(`${date}|${s.id}`) || 0;
       const remaining = Math.max(0, s.capacity - used);
@@ -73,7 +81,7 @@ function regularSchedule(settings = getSettings(), now = new Date()) {
     days.push({
       date,
       closed: isClosed,
-      closedReason: closed.get(date) || null,
+      closedReason: regularOff ? `${branch.name} is not taking scheduled orders` : closed.get(date) || null,
       slots: daySlots,
       available: daySlots.some((s) => s.available),
     });
@@ -81,8 +89,8 @@ function regularSchedule(settings = getSettings(), now = new Date()) {
   return days;
 }
 
-function isSlotAvailable(date, slotId, settings = getSettings(), now = new Date()) {
-  const day = regularSchedule(settings, now).find((d) => d.date === date);
+function isSlotAvailable(date, slotId, settings = getSettings(), now = new Date(), branch = null) {
+  const day = regularSchedule(settings, now, branch).find((d) => d.date === date);
   if (!day) return { ok: false, reason: 'Selected date is not open for booking' };
   const slot = day.slots.find((s) => s.id === Number(slotId));
   if (!slot) return { ok: false, reason: 'Selected time slot does not exist' };

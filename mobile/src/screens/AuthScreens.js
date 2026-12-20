@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { getLocation, findBranches } from '../context/BranchContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../context/AuthContext';
@@ -150,6 +151,25 @@ export function RegisterScreen({ navigation }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (t) => setF({ ...f, [k]: t });
+  // Branch: suggested from the phone's location (asked once) or the PIN code; the customer can pick another.
+  const [coords, setCoords] = useState(null);
+  const [located, setLocated] = useState(false);
+  const [branches, setBranches] = useState(null);
+  const [branchId, setBranchId] = useState(null);
+  const [picked, setPicked] = useState(false);
+  useEffect(() => {
+    getLocation({ ask: true }).then((c) => { setCoords(c); setLocated(true); });
+  }, []);
+  const pin = /^\d{6}$/.test(address.pincode) ? address.pincode : null;
+  useEffect(() => {
+    if (!located) return;
+    findBranches({ coords, pincode: pin })
+      .then((r) => {
+        setBranches(r);
+        if (!picked) setBranchId(r.recommendedId);
+      })
+      .catch(() => {});
+  }, [located, coords, pin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
     const e = validateAddress(address);
@@ -163,7 +183,7 @@ export function RegisterScreen({ navigation }) {
     if (Object.keys(e).length) return setError('Please fix the highlighted fields');
     setBusy(true);
     try {
-      await register({ name: f.name.trim(), mobile: f.mobile, password: f.password, dob: f.dob || null, address });
+      await register({ name: f.name.trim(), mobile: f.mobile, password: f.password, dob: f.dob || null, address, branchId, lat: coords?.lat ?? null, lng: coords?.lng ?? null });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -185,6 +205,30 @@ export function RegisterScreen({ navigation }) {
           <Input label="Date of birth (optional)" value={f.dob} onChangeText={set('dob')} placeholder="YYYY-MM-DD" maxLength={10} error={errors.dob} />
           <Text style={[s.group, { marginTop: 8 }]}>Delivery address</Text>
           <AddressFields value={address} onChange={setAddress} errors={errors} />
+          <Text style={[s.group, { marginTop: 8 }]}>Your branch</Text>
+          {!branches ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={s.hint}>Finding the nearest branch…</Text>
+            </View>
+          ) : (
+            <View style={{ gap: 8, marginBottom: 14 }}>
+              <Text style={s.hint}>
+                {coords ? 'Sorted by distance from where you are now.' : pin ? 'Suggested from your PIN code.' : 'Enter your PIN code, or allow location, to find the nearest branch.'}
+              </Text>
+              {branches.branches.map((b) => {
+                const on = b.id === branchId;
+                const blocked = b.servesPincode === false;
+                return (
+                  <Pressable key={b.id} disabled={blocked} onPress={() => { setBranchId(b.id); setPicked(true); }}
+                    style={[s.branch, on && s.branchOn, blocked && { opacity: 0.45 }]} accessibilityLabel={`Shop from ${b.name}`}>
+                    <Text style={[s.branchName, on && { color: colors.primaryDark }]}>{on ? '● ' : '○ '}{b.name}{b.id === branches.recommendedId ? '  · suggested' : ''}</Text>
+                    <Text style={s.hint}>{b.area || b.city}{b.distanceKm !== null ? ` · ${b.distanceKm} km` : ''}{blocked ? ` · does not deliver to ${pin}` : ''}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
           {error ? <Text style={s.err}>{error}</Text> : null}
           <Button title="Create account" onPress={submit} loading={busy} />
           <Pressable onPress={() => navigation.goBack()} style={{ marginTop: 18 }}>
@@ -197,6 +241,10 @@ export function RegisterScreen({ navigation }) {
 }
 
 const s = StyleSheet.create({
+  hint: { fontSize: font.sm, color: colors.ink2 },
+  branch: { borderWidth: 1.5, borderColor: colors.line, borderRadius: radius.md, padding: 12, backgroundColor: '#fff' },
+  branchOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  branchName: { fontSize: font.md, fontWeight: '800', color: colors.ink },
   hero: { paddingHorizontal: 24, paddingBottom: 60, paddingTop: 20 },
   heroEmoji: { fontSize: 48, marginTop: 10 },
   heroTitle: { color: '#fff', fontSize: 34, fontWeight: '900', marginTop: 8, letterSpacing: -0.5 },

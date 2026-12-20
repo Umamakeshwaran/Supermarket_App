@@ -4,6 +4,7 @@ const { requireCustomer } = require('../middleware/auth');
 const { parse, z, HttpError } = require('../lib/http');
 const orders = require('../lib/orders');
 const fmt = require('../lib/format');
+const { requestBranch } = require('../lib/branches');
 
 const router = express.Router();
 router.use(requireCustomer);
@@ -15,7 +16,8 @@ const items = z
 
 router.post('/quote', (req, res) => {
   const body = parse(z.object({ items, deliveryType: z.enum(['IMMEDIATE', 'REGULAR']).default('REGULAR') }), req.body);
-  res.json({ quote: orders.quoteResponse(orders.quote(body.items, body.deliveryType)) });
+  const branch = requestBranch(req, { userBranchId: req.user.branch_id });
+  res.json({ quote: orders.quoteResponse(orders.quote(body.items, body.deliveryType, undefined, branch.id)) });
 });
 
 router.post('/', (req, res) => {
@@ -29,18 +31,25 @@ router.post('/', (req, res) => {
         paymentPreference: z.enum(['COD', 'UPI']).default('COD'),
         notes: z.string().trim().max(300).optional(),
         expectedTotal: z.number().optional(),
+        branchId: z.coerce.number().int().positive().optional(),
       })
       .refine((b) => b.deliveryType === 'IMMEDIATE' || (b.deliveryDate && b.slotId), {
         message: 'Please choose a delivery date and time slot',
       }),
     req.body
   );
-  const order = orders.placeOrder(req.user, body);
+  // Every order belongs to the branch the customer is shopping from.
+  if (body.branchId) req.headers['x-branch-id'] = String(body.branchId);
+  const branch = requestBranch(req, { userBranchId: req.user.branch_id });
+  const order = orders.placeOrder(req.user, body, branch);
   res.status(201).json({ order });
 });
 
 router.get('/', (req, res) => {
-  const rows = q.all('SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 200', req.user.id);
+  const rows = q.all(
+    'SELECT o.*, b.name AS branch_name FROM orders o LEFT JOIN branches b ON b.id = o.branch_id WHERE o.user_id = ? ORDER BY o.created_at DESC LIMIT 200',
+    req.user.id
+  );
   const itemsByOrder = new Map();
   if (rows.length) {
     const all = q.all(

@@ -2,6 +2,21 @@
 
 Open the dashboard URL (for example `https://api.mpmart.in`) on a desktop, tablet or phone and sign in.
 
+## Branches, managers and who sees what
+
+MPMart runs three branches (Anna Nagar, Velachery, Guduvanchery to start with). Each branch has its own products, prices, stock, offers, opening hours, delivery area and orders.
+
+- **Super Admin** sees every branch. Use the **branch selector at the top** of the dashboard (or the branch chips in the app) to look at *All branches* together or one branch. Only the Super Admin can add or edit products, categories, offers, delivery slots, settings, branches and staff.
+- **Branch manager** sees only their own branch: its orders, deliveries, stock, customers and reports. They can update order status and payments, change stock, change a product's price or availability *at their branch*, and set their branch's phone, hours and delivery switches.
+
+**Branches page** (sidebar → Branches): add, edit or switch off a branch. For each branch set the name, address, PIN code, map location (tap *Use this device's location* while standing in the shop), phone, opening hours, delivery PIN codes (leave empty to deliver anywhere) and suggested radius, and whether Immediate and Regular delivery are offered. A new branch can copy another branch's range with stock 0. A branch that already has orders is switched off instead of deleted.
+
+**Staff page** (Super Admin): create logins for branch managers (role *Branch manager* + their branch) or other Super Admins. At least one Super Admin always stays.
+
+**Products**: the product form has a **Branch location, price and stock** table. Tick *Sold at* for each branch that sells it and enter that branch's price, MRP, stock and low-stock alert level. Use the branch filter at the top to see one branch's prices and stock.
+
+**Customers** choose their branch in the app: it is suggested from their location (or their delivery PIN code if location is off), and they can change it on the Home screen. Every order belongs to the branch it was placed at, and new-order alerts name the branch. Managers get alerts only for their branch.
+
 ## Admin in the MPMart app (phone)
 
 The MPMart app has a separate admin login, so you can run the store from your phone.
@@ -14,7 +29,8 @@ The MPMart app has a separate admin login, so you can run the store from your ph
 |---|---|
 | 📊 Dashboard | Today's sales and orders, new orders, orders to deliver, payment due, low/out of stock, customers. Tap a tile to jump to that list. Recent orders and items running low. |
 | 🧾 Orders | Filter: New, To deliver, Payment due, Delivered, Cancelled, All. Search by order no., name or mobile. Open an order to move it to Confirmed → Preparing → Out for delivery → Delivered, record payment (Cash or UPI), cancel it, call the customer or open the address in Maps. |
-| 📦 Stock | All / Low stock / Out of stock, search. Tap a product to add, remove or set its stock. |
+| 📦 Stock | All / Low stock / Out of stock, search. One row per product per branch. Tap a row to add, remove or set that branch's stock. |
+| 🏬 Branch chips | Super Admin: tap *All* or a branch at the top of Dashboard, Orders and Stock. Managers always see their own branch. |
 | ⚙️ More | Open the full web dashboard (products, photos, offers, delivery slots, reports, settings), change password, log out. |
 
 Lists refresh every 20 seconds while open, and on pull-down. Logging out stops alerts on that phone. A phone gets alerts for one person only: if a customer logs in on it afterwards, the admin alerts stop there.

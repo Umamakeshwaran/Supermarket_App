@@ -8,12 +8,80 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Button, Empty, ErrorNote, Input, Loading, ProductImage, StatusPill, Tap } from '../components/ui';
 import { colors, dateLabel, dateTime, font, inr, radius, shadow, STATUS } from '../theme';
 
 const REFRESH_MS = 20000; // while a screen is open, check for new orders every 20 seconds
+
+// ---------------------------------------------------------------- Branch filter
+// The Super Admin can look at all branches together or one branch; the choice is shared by every
+// admin tab and remembered on the phone. A branch manager always sees their own branch (the server
+// enforces this too).
+const ADMIN_BRANCH_KEY = 'fm_admin_branch';
+let adminBranch = null; // null = all branches
+let branchList = [];
+const listeners = new Set();
+AsyncStorage.getItem(ADMIN_BRANCH_KEY).then((v) => { if (v) { adminBranch = Number(v); listeners.forEach((l) => l()); } }).catch(() => {});
+
+function setAdminBranch(id) {
+  adminBranch = id || null;
+  if (id) AsyncStorage.setItem(ADMIN_BRANCH_KEY, String(id)).catch(() => {});
+  else AsyncStorage.removeItem(ADMIN_BRANCH_KEY).catch(() => {});
+  listeners.forEach((l) => l());
+}
+
+export const isSuperAdmin = (admin) => !admin?.role || admin.role === 'SUPER_ADMIN';
+
+/** { branchId, branches, isSuper, branchName, setBranch, withBranch(path) } for the signed-in admin. */
+function useAdminBranch() {
+  const { admin } = useAuth();
+  const [, force] = useState(0);
+  useEffect(() => {
+    const l = () => force((n) => n + 1);
+    listeners.add(l);
+    if (!branchList.length) {
+      api('/admin/branches').then((d) => { branchList = d.branches; listeners.forEach((x) => x()); }).catch(() => {});
+    }
+    return () => listeners.delete(l);
+  }, []);
+  const sup = isSuperAdmin(admin);
+  const branchId = sup ? (branchList.length && !branchList.some((b) => b.id === adminBranch) ? null : adminBranch) : admin?.branchId;
+  const branchName = branchId ? branchList.find((b) => b.id === branchId)?.name || admin?.branchName || 'Branch' : 'All branches';
+  const withBranch = (path) => (sup && branchId ? `${path}${path.includes('?') ? '&' : '?'}branch=${branchId}` : path);
+  return { branchId, branches: branchList, isSuper: sup, branchName, setBranch: setAdminBranch, withBranch };
+}
+
+/** Forget the branch list when an admin signs out (another admin may sign in next). */
+export function resetAdminBranches() {
+  branchList = [];
+  adminBranch = null;
+  AsyncStorage.removeItem(ADMIN_BRANCH_KEY).catch(() => {});
+}
+
+function BranchBar() {
+  const { isSuper, branches, branchId, branchName, setBranch } = useAdminBranch();
+  if (!isSuper) {
+    return <View style={s.branchFixed}><Text style={s.branchFixedText}>🏬 {branchName}</Text></View>;
+  }
+  if (branches.length < 2) return null;
+  const opts = [{ id: null, name: 'All branches' }, ...branches];
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10 }} contentContainerStyle={{ gap: 8 }}>
+      {opts.map((b) => {
+        const on = (b.id || null) === (branchId || null);
+        return (
+          <Pressable key={b.id || 'all'} onPress={() => setBranch(b.id)} style={[s.branchChip, on && s.branchChipOn]}
+            accessibilityRole="button" accessibilityState={{ selected: on }}>
+            <Text style={[s.branchChipText, on && s.branchChipTextOn]}>{b.id ? b.name.replace(/^MPMart\s+/i, '') : '🏬 All'}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
 
 /** Load an admin API path when the screen opens, on pull-to-refresh, and every REFRESH_MS while open. */
 function useAdminData(path, { poll = true } = {}) {
@@ -51,11 +119,12 @@ function useAdminData(path, { poll = true } = {}) {
 
 const refresher = (h) => <RefreshControl refreshing={h.refreshing} onRefresh={h.reload} colors={[colors.primary]} tintColor={colors.primary} />;
 
-function Header({ title, subtitle }) {
+function Header({ title, subtitle, branches = true }) {
   return (
     <SafeAreaView edges={['top']} style={s.header}>
       <Text style={s.headerTitle}>{title}</Text>
       {subtitle ? <Text style={s.headerSub}>{subtitle}</Text> : null}
+      {branches ? <BranchBar /> : null}
     </SafeAreaView>
   );
 }
@@ -70,6 +139,7 @@ function OrderRow({ order, onPress, compact }) {
       <View style={{ flex: 1 }}>
         <Text style={s.orderNo}>{order.orderNo}</Text>
         <Text style={s.orderMeta} numberOfLines={1}>{order.contactName} · {dateTime(order.createdAt)}</Text>
+        {order.branchName ? <Text style={s.orderBranch} numberOfLines={1}>🏬 {order.branchName}</Text> : null}
         {compact ? null : <Text style={s.orderMeta}>
           {order.deliveryType === 'IMMEDIATE' ? '⚡ Immediate' : `📅 ${dateLabel(order.deliveryDate)}${order.slotLabel ? ` · ${order.slotLabel}` : ''}`}
         </Text>}
@@ -86,7 +156,8 @@ function OrderRow({ order, onPress, compact }) {
 // ---------------------------------------------------------------- Dashboard
 export function AdminDashboardScreen({ navigation }) {
   const { admin } = useAuth();
-  const h = useAdminData('/admin/dashboard');
+  const ab = useAdminBranch();
+  const h = useAdminData(ab.withBranch('/admin/dashboard'));
   const d = h.data;
   const tiles = d
     ? [
@@ -103,7 +174,7 @@ export function AdminDashboardScreen({ navigation }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title={`Hello, ${admin?.name?.split(' ')[0] || 'Admin'} 👋`} subtitle="MPMart store overview" />
+      <Header title={`Hello, ${admin?.name?.split(' ')[0] || 'Admin'} 👋`} subtitle={`MPMart · ${ab.branchName}`} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={refresher(h)}>
         <ErrorNote message={h.error} onRetry={h.reload} />
         {!d && !h.error ? <Loading /> : null}
@@ -124,7 +195,7 @@ export function AdminDashboardScreen({ navigation }) {
               {d.recentOrders.length ? (
                 d.recentOrders.map((o, i) => (
                   <View key={o.id} style={i ? s.divider : null}>
-                    <OrderRow order={{ ...o, orderNo: o.order_no, contactName: o.contact_name, createdAt: o.created_at, deliveryType: o.delivery_type, paymentStatus: o.payment_status }}
+                    <OrderRow order={{ ...o, orderNo: o.order_no, contactName: o.contact_name, createdAt: o.created_at, deliveryType: o.delivery_type, paymentStatus: o.payment_status, branchName: ab.branchId ? null : o.branch_name }}
                       compact onPress={() => navigation.navigate('AdminOrderDetail', { id: o.id })} />
                   </View>
                 ))
@@ -140,7 +211,7 @@ export function AdminDashboardScreen({ navigation }) {
                   {d.lowStock.map((p) => (
                     <Pressable key={p.id} onPress={() => navigation.navigate('AdminStock', { filter: p.stock <= 0 ? 'out' : 'low', at: Date.now() })} style={s.lowRow}>
                       <Text style={{ fontSize: 20 }}>{p.emoji || '📦'}</Text>
-                      <Text style={s.lowName} numberOfLines={1}>{p.name}</Text>
+                      <Text style={s.lowName} numberOfLines={1}>{p.name}{!ab.branchId && p.branch_name ? ` · ${p.branch_name.replace(/^MPMart\s+/i, '')}` : ''}</Text>
                       <Text style={[s.lowQty, { color: p.stock <= 0 ? colors.red : colors.amber }]}>
                         {p.stock <= 0 ? 'Out' : `${p.stock} left`}
                       </Text>
@@ -182,7 +253,8 @@ export function AdminOrdersScreen({ navigation, route }) {
 
   const f = FILTERS.find((x) => x.key === filter);
   const qs = [f.query, term && `search=${encodeURIComponent(term)}`, 'pageSize=100'].filter(Boolean).join('&');
-  const h = useAdminData(`/admin/orders?${qs}`);
+  const ab = useAdminBranch();
+  const h = useAdminData(ab.withBranch(`/admin/orders?${qs}`));
   const counts = h.data?.counts || {};
 
   return (
@@ -215,7 +287,7 @@ export function AdminOrdersScreen({ navigation, route }) {
           ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
           renderItem={({ item }) => (
             <Card style={{ padding: 0 }}>
-              <OrderRow order={item} onPress={() => navigation.navigate('AdminOrderDetail', { id: item.id })} />
+              <OrderRow order={{ ...item, branchName: ab.branchId ? null : item.branchName }} onPress={() => navigation.navigate('AdminOrderDetail', { id: item.id })} />
             </Card>
           )}
           ListEmptyComponent={<Empty icon="🧾" title="No orders here" subtitle={term ? 'Try another search' : 'New orders appear here automatically'} />}
@@ -297,6 +369,7 @@ export function AdminOrderDetailScreen({ route, navigation }) {
           <Text style={s.muted}>{dateTime(order.createdAt)}</Text>
         </View>
         <Text style={s.bigTotal}>{inr(order.total)}</Text>
+        {order.branchName || order.branch?.name ? <Text style={s.orderBranch}>🏬 {order.branch?.name || order.branchName}</Text> : null}
         <Text style={[s.payState, { color: paid ? colors.primaryDark : colors.amber }]}>
           {paid ? `✅ Paid by ${order.paymentMethod === 'UPI' ? 'UPI' : 'cash'}` : `⏳ ${order.paymentPreference === 'UPI' ? 'UPI' : 'Cash'} on delivery · not paid yet`}
         </Text>
@@ -409,10 +482,12 @@ export function AdminStockScreen({ route }) {
   }, [search]);
 
   const qs = [filter && `stock=${filter}`, term && `search=${encodeURIComponent(term)}`].filter(Boolean).join('&');
-  const h = useAdminData(`/admin/products${qs ? `?${qs}` : ''}`, { poll: false });
+  const ab = useAdminBranch();
+  const h = useAdminData(ab.withBranch(`/admin/inventory${qs ? `?${qs}` : ''}`), { poll: false });
 
+  // One row per product per branch: the stock of each branch is kept separately.
   const saved = (product) =>
-    h.setData((cur) => ({ ...cur, products: cur.products.map((p) => (p.id === product.id ? product : p)) }));
+    h.setData((cur) => ({ ...cur, items: cur.items.map((p) => (p.id === product.id && p.branchId === product.branchId ? product : p)) }));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -436,19 +511,20 @@ export function AdminStockScreen({ route }) {
         <Loading />
       ) : (
         <FlatList
-          data={h.data?.products || []}
-          keyExtractor={(p) => String(p.id)}
+          data={h.data?.items || []}
+          keyExtractor={(p) => `${p.branchId}-${p.id}`}
           contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40, flexGrow: 1 }}
           refreshControl={refresher(h)}
           initialNumToRender={12}
           windowSize={7}
           ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
           renderItem={({ item: p }) => (
-            <Tap onPress={() => setEditing(p)} style={[s.card, s.stockRow]} accessibilityLabel={`${p.name}, ${p.stock} in stock. Change stock`}>
+            <Tap onPress={() => setEditing(p)} style={[s.card, s.stockRow]} accessibilityLabel={`${p.name}${p.branchName ? ` at ${p.branchName}` : ''}, ${p.stock} in stock. Change stock`}>
               <ProductImage product={p} size={52} />
               <View style={{ flex: 1 }}>
                 <Text style={s.body} numberOfLines={2}>{p.name}{p.isActive ? '' : ' (hidden)'}</Text>
                 <Text style={s.muted}>{inr(p.price)}{p.unit ? ` · ${p.unit}` : ''}</Text>
+                {!ab.branchId && p.branchName ? <Text style={s.orderBranch} numberOfLines={1}>🏬 {p.branchName}</Text> : null}
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[s.stockNum, { color: p.stock <= 0 ? colors.red : p.stockStatus === 'LOW_STOCK' ? colors.amber : colors.ink }]}>{p.stock}</Text>
@@ -487,7 +563,7 @@ function StockModal({ product, onClose, onSaved }) {
     if (after < 0) return setError(`Only ${product.stock} in stock`);
     setBusy(true);
     try {
-      const r = await api(`/admin/inventory/${product.id}/adjust`, { method: 'POST', body: { mode, quantity: n, note: 'Updated from the app' } });
+      const r = await api(`/admin/inventory/${product.id}/adjust`, { method: 'POST', body: { mode, quantity: n, note: 'Updated from the app', branchId: product.branchId } });
       onSaved(r.product);
       onClose();
     } catch (e) {
@@ -503,6 +579,7 @@ function StockModal({ product, onClose, onSaved }) {
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
         <View style={s.sheet}>
           <Text style={s.sheetTitle} numberOfLines={2}>{product.name}</Text>
+          {product.branchName ? <Text style={s.orderBranch}>🏬 Stock at {product.branchName}</Text> : null}
           <Text style={s.muted}>Now in stock: <Text style={s.strong}>{product.stock}</Text></Text>
           <View style={[s.chips, { paddingHorizontal: 0, marginTop: 14 }]}>
             {[['add', '➕ Add'], ['remove', '➖ Remove'], ['set', '✏️ Set to']].map(([k, label]) => (
@@ -528,15 +605,16 @@ export function AdminMoreScreen({ navigation }) {
   const confirmLogout = () =>
     Alert.alert('Log out?', 'You will stop getting new-order alerts on this phone.', [
       { text: 'Stay', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: logout },
+      { text: 'Log out', style: 'destructive', onPress: () => { resetAdminBranches(); logout(); } },
     ]);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title="More" />
+      <Header title="More" branches={false} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <Card>
           <Text style={s.strong}>🔐 {admin?.name}</Text>
           <Text style={s.muted}>{admin?.email}</Text>
+          <Text style={[s.orderBranch, { marginTop: 6 }]}>{isSuperAdmin(admin) ? '👑 Super Admin · all branches' : `🏬 Branch manager · ${admin?.branchName || ''}`}</Text>
           <Text style={[s.muted, { marginTop: 8 }]}>New orders and stock alerts arrive on this phone as notifications while you are logged in.</Text>
         </Card>
         <Card style={{ marginTop: 14, padding: 0 }}>
@@ -598,6 +676,13 @@ const s = StyleSheet.create({
   header: { backgroundColor: '#1e293b', paddingHorizontal: 20, paddingBottom: 16, paddingTop: 8 },
   headerTitle: { color: '#fff', fontSize: font.xl, fontWeight: '900', marginTop: 8 },
   headerSub: { color: '#cbd5e1', fontSize: font.sm, marginTop: 2 },
+  branchChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)' },
+  branchChipOn: { backgroundColor: '#fff' },
+  branchChipText: { color: '#e2e8f0', fontSize: font.sm, fontWeight: '700' },
+  branchChipTextOn: { color: '#1e293b' },
+  branchFixed: { alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)' },
+  branchFixedText: { color: '#fff', fontSize: font.sm, fontWeight: '800' },
+  orderBranch: { fontSize: font.xs, fontWeight: '700', color: colors.primaryDark, marginTop: 2 },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, ...shadow },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tile: { width: '48%', flexGrow: 1, backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, ...shadow },

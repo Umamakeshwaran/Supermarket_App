@@ -326,13 +326,16 @@ Take them on a real device or emulator running a **production-like build with re
 | Date of birth | Yes | App functionality (profile) | Yes | No | **Yes** |
 | Purchase history (orders) | Yes | App functionality | Yes | No | No |
 | Device ID / push token | Yes | App functionality (notifications) | Yes | No | Yes (user can deny notifications) |
-| Location (GPS) | **No** | n/a | n/a | n/a | n/a |
+| Approximate location | Yes (only if allowed, while the app is open) | App functionality (suggest the nearest branch) | Yes | No | **Yes** (customer can deny and pick a branch) |
+| Precise location | **No** (saved rounded to ~100 m) | n/a | n/a | n/a | n/a |
 | Payment info (cards/bank) | **No** | Payment happens offline at delivery | n/a | n/a | n/a |
 | Analytics / ads / tracking | **No** | n/a | n/a | n/a | n/a |
 
 \*Delivery staff are the store's own staff (service provider), which Google does not count as "sharing". If you use a third-party delivery partner, declare it.
 - Google Data safety: *Data is encrypted in transit* → **Yes**. *Users can request deletion* → **Yes** (in-app + URL).
-- Apple App Privacy: *Used to track you* → **No** for everything. Categories: Contact Info (Name, Phone, Physical Address), Purchases, Identifiers (Device ID for push), Other (DOB). All *Linked to identity*, purpose *App Functionality*.
+- Apple App Privacy: *Used to track you* → **No** for everything. Categories: Contact Info (Name, Phone, Physical Address), Location (Coarse Location), Purchases, Identifiers (Device ID for push), Other (DOB). All *Linked to identity*, purpose *App Functionality*.
+
+**Location permission (needed for branches).** The app asks once, while in use only, with this text (set in `mobile/app.json` → `expo-location`): *"MPMart uses your location to find the nearest branch and show its products, prices and delivery options."* Background location is blocked. Apple reviewers check that the app still works when location is refused: it does, the branch is then suggested from the delivery PIN code and can be picked by hand. In Google Play Console there is no extra location declaration because background location is not used.
 
 ### 8.4 Notes for reviewers (both stores)
 ```

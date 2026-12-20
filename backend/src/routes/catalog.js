@@ -3,21 +3,39 @@ const { q, getSettings } = require('../db');
 const fmt = require('../lib/format');
 const { immediateAvailability, regularSchedule } = require('../lib/delivery');
 const { cached } = require('../lib/cache');
+const { recommend, requestBranch, branchOut, getBranch } = require('../lib/branches');
+const { BRANCH_PRODUCT_COLS } = require('../lib/orders');
 
 const router = express.Router();
+const num = (v) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+
+// ---------- Branches ----------
+// Branches sorted by distance from the customer (when lat/lng are given), with the one to suggest.
+router.get('/branches', (req, res) => {
+  const pincode = /^\d{6}$/.test(String(req.query.pincode || '')) ? String(req.query.pincode) : null;
+  res.json(recommend({ lat: num(req.query.lat), lng: num(req.query.lng), pincode }));
+});
+
+router.get('/branches/:id', (req, res) => {
+  const b = getBranch(req.params.id);
+  if (!b || !b.is_active) return res.status(404).json({ error: 'Branch not found' });
+  res.json({ branch: branchOut(b, { lat: num(req.query.lat), lng: num(req.query.lng), pincode: req.query.pincode }) });
+});
 
 // Rarely-changing responses: let clients reuse their copy but check back each time (cheap 304 via ETag).
 const revalidate = (res) => res.set('Cache-Control', 'no-cache');
 
 router.get('/store', (req, res) => {
   const s = getSettings();
+  const b = requestBranch(req);
   revalidate(res);
   res.json({
     name: s.store_name,
-    phone: s.store_phone,
+    phone: b.phone || s.store_phone,
     upiId: s.store_upi_id,
-    openTime: s.store_open_time,
-    closeTime: s.store_close_time,
+    openTime: b.open_time,
+    closeTime: b.close_time,
+    branch: branchOut(b),
     freeDeliveryAbove: Number(s.free_delivery_above),
     regularCharge: Number(s.regular_charge),
     immediateCharge: Number(s.immediate_charge),
@@ -28,28 +46,41 @@ router.get('/store', (req, res) => {
 
 router.get('/categories', (req, res) => {
   revalidate(res);
-  const rows = cached('public:categories', ['catalog'], () => q.all(
+  const b = requestBranch(req);
+  // Product counts are for the customer's branch.
+  const rows = cached(`public:categories:${b.id}`, ['catalog'], () => q.all(
     `SELECT c.*, COALESCE(pc.n, 0) AS product_count
        FROM categories c
-       LEFT JOIN (SELECT category_id, COUNT(*) AS n FROM products WHERE is_active = 1 GROUP BY category_id) pc ON pc.category_id = c.id
-      WHERE c.is_active = 1 ORDER BY c.sort_order, c.name`
+       LEFT JOIN (SELECT p.category_id, COUNT(*) AS n FROM products p
+                    JOIN branch_products bp ON bp.product_id = p.id AND bp.branch_id = ? AND bp.is_available = 1
+                   WHERE p.is_active = 1 GROUP BY p.category_id) pc ON pc.category_id = c.id
+      WHERE c.is_active = 1 ORDER BY c.sort_order, c.name`,
+    b.id
   ));
   res.json({ categories: rows.map(fmt.category) });
 });
 
 const SORTS = {
   popular: 'p.is_featured DESC, p.name',
-  price_asc: 'p.price ASC',
-  price_desc: 'p.price DESC',
+  price_asc: 'bp.price ASC',
+  price_desc: 'bp.price DESC',
   name: 'p.name ASC',
-  discount: '(COALESCE(p.mrp, p.price) - p.price) / COALESCE(p.mrp, p.price) DESC',
+  discount: '(COALESCE(bp.mrp, bp.price) - bp.price) / COALESCE(bp.mrp, bp.price) DESC',
   newest: 'p.created_at DESC',
 };
 
+// Only products the branch sells, with the branch's price and stock.
 router.get('/products', (req, res) => {
-  const { search, category, featured, inStock, minPrice, maxPrice, onOffer, sort } = req.query;
-  const where = ['p.is_active = 1'];
-  const params = [];
+  const { search, category, featured, inStock, minPrice, maxPrice, onOffer, sort, ids } = req.query;
+  const b = requestBranch(req);
+  const where = ['p.is_active = 1', 'bp.is_available = 1'];
+  const params = [b.id];
+  if (ids) {
+    // The app re-prices its cart at a newly chosen branch with ?ids=1,2,3
+    const list = String(ids).split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 200);
+    where.push(list.length ? `p.id IN (${list.map(() => '?').join(',')})` : '0');
+    params.push(...list);
+  }
   if (search) {
     where.push('(p.name LIKE ? OR p.description LIKE ? OR c.name LIKE ?)');
     const s = `%${String(search).trim()}%`;
@@ -60,18 +91,19 @@ router.get('/products', (req, res) => {
     params.push(Number(category));
   }
   if (featured === 'true') where.push('p.is_featured = 1');
-  if (inStock === 'true') where.push('p.stock > 0');
-  if (onOffer === 'true') where.push('p.mrp IS NOT NULL AND p.mrp > p.price');
+  if (inStock === 'true') where.push('bp.stock > 0');
+  if (onOffer === 'true') where.push('bp.mrp IS NOT NULL AND bp.mrp > bp.price');
   if (minPrice) {
-    where.push('p.price >= ?');
+    where.push('bp.price >= ?');
     params.push(Number(minPrice));
   }
   if (maxPrice) {
-    where.push('p.price <= ?');
+    where.push('bp.price <= ?');
     params.push(Number(maxPrice));
   }
   const rows = q.all(
-    `SELECT p.*, c.name AS category_name FROM products p
+    `SELECT ${BRANCH_PRODUCT_COLS}, c.name AS category_name FROM products p
+       JOIN branch_products bp ON bp.product_id = p.id AND bp.branch_id = ?
        LEFT JOIN categories c ON c.id = p.category_id
       WHERE ${where.join(' AND ')} ORDER BY ${SORTS[sort] || SORTS.popular} LIMIT 500`,
     ...params
@@ -80,18 +112,24 @@ router.get('/products', (req, res) => {
 });
 
 router.get('/products/:id', (req, res) => {
+  const b = requestBranch(req);
   const row = q.get(
-    `SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id
-      WHERE p.id = ? AND p.is_active = 1`,
-    Number(req.params.id)
+    `SELECT ${BRANCH_PRODUCT_COLS}, c.name AS category_name FROM products p
+       JOIN branch_products bp ON bp.product_id = p.id AND bp.branch_id = ?
+       LEFT JOIN categories c ON c.id = p.category_id
+      WHERE p.id = ? AND p.is_active = 1 AND bp.is_available = 1`,
+    b.id, Number(req.params.id)
   );
-  if (!row) return res.status(404).json({ error: 'Product not found' });
+  if (!row) return res.status(404).json({ error: `This product is not sold at ${b.name}` });
   res.json({ product: fmt.product(row) });
 });
 
 router.get('/offers', (req, res) => {
   revalidate(res);
-  const rows = cached('public:offers', ['catalog'], () => q.all('SELECT * FROM offers WHERE is_active = 1 ORDER BY sort_order, id'));
+  const b = requestBranch(req);
+  // Offers for every branch plus the ones for this branch only.
+  const rows = cached(`public:offers:${b.id}`, ['catalog'], () =>
+    q.all('SELECT * FROM offers WHERE is_active = 1 AND (branch_id IS NULL OR branch_id = ?) ORDER BY sort_order, id', b.id));
   res.json({
     offers: rows.map((o) => ({
       id: o.id, title: o.title, subtitle: o.subtitle, badge: o.badge, color: o.color, emoji: o.emoji,
@@ -102,12 +140,15 @@ router.get('/offers', (req, res) => {
 
 router.get('/delivery/options', (req, res) => {
   const s = getSettings();
+  const b = requestBranch(req);
   res.json({
-    immediate: { ...immediateAvailability(s), charge: Number(s.immediate_charge) },
+    branch: branchOut(b),
+    immediate: { ...immediateAvailability(s, new Date(), b), charge: Number(s.immediate_charge) },
     regular: {
+      enabled: !!b.regular_enabled,
       charge: Number(s.regular_charge),
       freeAbove: Number(s.free_delivery_above),
-      days: regularSchedule(s),
+      days: regularSchedule(s, new Date(), b),
     },
   });
 });

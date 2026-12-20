@@ -3,10 +3,10 @@ const BASE = (process.argv[2] || process.env.API_URL || 'http://localhost:4000')
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@freshmart.local';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Admin@123';
 
-async function call(method, path, body, token) {
+async function call(method, path, body, token, headers = {}) {
   const res = await fetch(BASE + path, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
@@ -104,10 +104,91 @@ const ok = (msg) => console.log('  ✔', msg);
   await call('GET', '/admin/reports/sales?from=bad&to=worse', null, a);
   ok(`weekly/monthly/date-range sales (${ranged.summary.orders} orders today, top ${ranged.topProducts[0].name})`);
   const inv = await call('GET', '/admin/reports/inventory', null, a); ok(`inventory report value ₹${inv.summary.stockValue}`);
+  const firstBranch = (await call('GET', '/store')).branch; // the branch requests use when none is chosen
   const before = await stockOf(products[0].id);
-  const adj = await call('POST', `/admin/inventory/${products[0].id}/adjust`, { mode: 'add', quantity: 5, note: 'smoke' }, a);
+  const adj = await call('POST', `/admin/inventory/${products[0].id}/adjust`, { mode: 'add', quantity: 5, note: 'smoke', branchId: firstBranch.id }, a);
   if (adj.product.stock !== before + 5 || (await stockOf(products[0].id)) !== before + 5) throw new Error('restock not applied');
   ok(`restock ${before} -> ${adj.product.stock}`);
+
+  // ---------- Branches ----------
+  const near = await call('GET', '/branches?lat=12.98&lng=80.22');
+  if (near.branches.length < 2 || !near.recommendedId) throw new Error('branch list / nearest branch missing');
+  const A = firstBranch.id;
+  const B = near.branches.find((b) => b.id !== A).id;
+  ok(`${near.branches.length} branches, nearest to Velachery is #${near.recommendedId} (${near.reason})`);
+  const hB = { 'X-Branch-Id': String(B) };
+  const hA = { 'X-Branch-Id': String(A) };
+  const me = await call('PUT', '/auth/me/branch', { branchId: B, lat: 12.98, lng: 80.22 }, t);
+  if (me.user.branchId !== B || !me.user.branchName) throw new Error('branch switch not saved');
+  ok(`customer switched to ${me.user.branchName}`);
+  const pid = products[1].id;
+  const atA = (await call('GET', `/products/${pid}`, null, null, hA)).product.stock;
+  const atB = (await call('GET', `/products/${pid}`, null, null, hB)).product.stock;
+  const bOptions = await call('GET', '/delivery/options', null, null, hB);
+  const bDay = bOptions.regular.days.find((d) => d.available);
+  const bSlot = bDay.slots.find((x) => x.available);
+  const bOrder = (await call('POST', '/orders', { items: [{ productId: pid, quantity: 1 }], deliveryType: 'REGULAR', deliveryDate: bDay.date, slotId: bSlot.id, paymentPreference: 'COD' }, t, hB)).order;
+  if (bOrder.branchId !== B || !bOrder.branch || !bOrder.branch.name) throw new Error('order not tied to the branch');
+  const afterA = (await call('GET', `/products/${pid}`, null, null, hA)).product.stock;
+  const afterB = (await call('GET', `/products/${pid}`, null, null, hB)).product.stock;
+  if (afterB !== atB - 1 || afterA !== atA) throw new Error(`branch stock wrong: A ${atA}->${afterA}, B ${atB}->${afterB}`);
+  const alert = (await call('GET', `/admin/notifications?branch=${B}`, null, a)).notifications.find((n) => n.order_id === bOrder.id);
+  if (!alert || !alert.title.includes(bOrder.branch.name)) throw new Error('new-order alert has no branch name');
+  ok(`order ${bOrder.orderNo} at ${bOrder.branch.name}: only that branch's stock moved (${atB} -> ${afterB}); alert names the branch`);
+
+  // A product sold at one branch only.
+  const only = (await call('POST', '/admin/products', {
+    name: 'Smoke Branch Item', price: 50, unit: '1 pc', categoryId: categories[0].id,
+    branches: [
+      { branchId: A, isAvailable: false, price: 50, stock: 0 },
+      { branchId: B, isAvailable: true, price: 45, mrp: 50, stock: 7 },
+    ],
+  }, a)).product;
+  const seenB = (await call('GET', `/products/${only.id}`, null, null, hB)).product;
+  let hiddenAtA = false;
+  try { await call('GET', `/products/${only.id}`, null, null, hA); } catch (e) { hiddenAtA = /404/.test(e.message); }
+  if (seenB.price !== 45 || seenB.stock !== 7 || !hiddenAtA) throw new Error('branch-only product shown wrongly');
+  ok('product assigned to one branch: own price/stock there, hidden at the other');
+
+  // Branch manager limited to their branch.
+  const mgrEmail = `mgr${Date.now()}@smoke.local`;
+  const staff = (await call('POST', '/admin/staff', { name: 'Smoke Manager', email: mgrEmail, role: 'BRANCH_MANAGER', branchId: B, password: 'Manager@123' }, a)).staff;
+  const m = (await call('POST', '/admin/login', { email: mgrEmail, password: 'Manager@123' })).token;
+  const mOrders = (await call('GET', '/admin/orders?branch=' + A, null, m)).orders;
+  if (!mOrders.length || mOrders.some((o) => o.branchId !== B)) throw new Error('manager sees other branches\' orders');
+  const aOrder = (await call('GET', `/admin/orders?branch=${A}`, null, a)).orders[0];
+  const refused = async (fn) => { try { await fn(); return false; } catch (e) { return /403/.test(e.message); } };
+  if (!(await refused(() => call('GET', `/admin/orders/${aOrder.id}`, null, m)))) throw new Error('manager opened another branch\'s order');
+  const mAdj = await call('POST', `/admin/inventory/${pid}/adjust`, { mode: 'add', quantity: 2 }, m);
+  if (mAdj.product.branchId !== B) throw new Error('manager adjusted the wrong branch');
+  if (!(await refused(() => call('PUT', '/admin/settings', { store_name: 'x' }, m)))) throw new Error('manager changed store settings');
+  if (!(await refused(() => call('PUT', `/admin/products/${pid}/branches/${A}`, { price: 1, stock: 1 }, m)))) throw new Error('manager edited another branch');
+  const mDash = await call('GET', '/admin/dashboard', null, m);
+  if (mDash.branchId !== B) throw new Error('manager dashboard not limited to the branch');
+  ok('branch manager sees and changes only their own branch');
+
+  // Delivery area: a branch refuses PIN codes it does not deliver to.
+  const bInfo = (await call('GET', `/admin/branches/${B}`, null, a)).branch;
+  await call('PUT', `/admin/branches/${B}`, { deliveryPincodes: '600099' }, a);
+  let refusedArea = false;
+  try {
+    await call('POST', '/orders', { items: [{ productId: pid, quantity: 1 }], deliveryType: 'REGULAR', deliveryDate: bDay.date, slotId: bSlot.id }, t, hB);
+  } catch (e) { refusedArea = /409/.test(e.message) && /PIN code/.test(e.message); }
+  await call('PUT', `/admin/branches/${B}`, { deliveryPincodes: bInfo.deliveryPincodes }, a);
+  if (!refusedArea) throw new Error('order accepted outside the branch delivery area');
+  ok('branch delivery area enforced at checkout');
+
+  // Branch create / delete and consolidated reports.
+  const nb = (await call('POST', '/admin/branches', { name: 'Smoke Branch', address: '1 Test Rd', city: 'Chennai', pincode: '600001', copyFromBranchId: A }, a)).branch;
+  if (!nb.counts.products) throw new Error('new branch has no products');
+  await call('DELETE', `/admin/branches/${nb.id}`, null, a);
+  const rep = await call('GET', '/admin/reports/sales', null, a);
+  const allDash = await call('GET', '/admin/dashboard', null, a);
+  if (rep.byBranch.length < 2 || allDash.byBranch.length < 2) throw new Error('consolidated branch figures missing');
+  ok(`branch created (${nb.counts.products} products copied) and removed; consolidated reports for ${rep.byBranch.length} branches`);
+  await call('DELETE', `/admin/staff/${staff.id}`, null, a);
+  await call('DELETE', `/admin/products/${only.id}`, null, a);
+  await call('POST', `/orders/${bOrder.id}/cancel`, { reason: 'smoke' }, t);
   const del = await call('DELETE', '/auth/me', { password: 'secret123' }, t); ok('account deletion');
   try { await call('POST', '/auth/login', { mobile, password: 'secret123' }); throw new Error('deleted user could still log in'); } catch (e) { if (!/401/.test(e.message)) throw e; } ok('deleted account cannot log in');
   console.log('\nAll smoke checks passed.');

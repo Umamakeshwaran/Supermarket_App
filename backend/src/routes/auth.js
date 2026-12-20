@@ -5,6 +5,7 @@ const { q, getSettings } = require('../db');
 const { sign, requireCustomer } = require('../middleware/auth');
 const { parse, z, HttpError } = require('../lib/http');
 const fmt = require('../lib/format');
+const { activeBranches, getBranch, recommend, servesPincode } = require('../lib/branches');
 
 const router = express.Router();
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
@@ -28,29 +29,56 @@ const dob = z
 
 function checkPincode(pincode) {
   const list = (getSettings().serviceable_pincodes || '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (list.length && !list.includes(pincode)) {
-    throw new HttpError(400, `Sorry, we don't deliver to PIN code ${pincode} yet`);
+  if ((list.length && !list.includes(pincode)) || !activeBranches().some((b) => servesPincode(b, pincode))) {
+    throw new HttpError(400, `Sorry, none of our branches deliver to PIN code ${pincode} yet`);
   }
+}
+
+// Optional location the app sends when the customer allows it.
+// Location is kept only to about 100 m: enough to find the nearest branch, not a precise position.
+const round3 = (v) => (v === null || v === undefined ? v : Math.round(v * 1000) / 1000);
+const lat = z.coerce.number().min(-90).max(90).optional().nullable().transform(round3);
+const lng = z.coerce.number().min(-180).max(180).optional().nullable().transform(round3);
+
+/** Customer as the app sees it, with the name of their chosen branch. */
+function userOut(u) {
+  return fmt.user({ ...u, branch_name: getBranch(u.branch_id)?.name || null });
+}
+
+/** A branch id the customer may choose: it must exist, be open for orders and deliver to their PIN code. */
+function checkBranch(branchId, pincode) {
+  const b = getBranch(branchId);
+  if (!b || !b.is_active) throw new HttpError(400, 'Please choose an available branch');
+  if (pincode && !servesPincode(b, pincode)) throw new HttpError(400, `${b.name} does not deliver to PIN code ${pincode}`);
+  return b;
 }
 
 router.post('/register', authLimiter, (req, res) => {
   const body = parse(
-    z.object({ name: z.string().trim().min(2, 'Full name is required').max(80), mobile, password, address, dob }),
+    z.object({
+      name: z.string().trim().min(2, 'Full name is required').max(80), mobile, password, address, dob,
+      branchId: z.coerce.number().int().positive().optional().nullable(), lat, lng,
+    }),
     req.body
   );
   checkPincode(body.address.pincode);
+  // The branch the customer picked, or else the nearest one to their location / PIN code.
+  const branchId = body.branchId
+    ? checkBranch(body.branchId, body.address.pincode).id
+    : recommend({ lat: body.lat, lng: body.lng, pincode: body.address.pincode }).recommendedId;
   if (q.get('SELECT id FROM users WHERE mobile = ?', body.mobile)) {
     throw new HttpError(409, 'This mobile number is already registered. Please log in.');
   }
   const hash = bcrypt.hashSync(body.password, 10);
   const a = body.address;
   const info = q.run(
-    `INSERT INTO users (name, mobile, password_hash, address_line1, address_line2, landmark, city, state, pincode, dob)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    body.name, body.mobile, hash, a.line1, a.line2, a.landmark, a.city, a.state, a.pincode, body.dob
+    `INSERT INTO users (name, mobile, password_hash, address_line1, address_line2, landmark, city, state, pincode, dob, branch_id, lat, lng)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    body.name, body.mobile, hash, a.line1, a.line2, a.landmark, a.city, a.state, a.pincode, body.dob,
+    branchId, body.lat ?? null, body.lng ?? null
   );
   const user = q.get('SELECT * FROM users WHERE id = ?', info.lastInsertRowid);
-  res.status(201).json({ token: sign({ sub: user.id, role: 'customer' }), user: fmt.user(user) });
+  res.status(201).json({ token: sign({ sub: user.id, role: 'customer' }), user: userOut(user) });
 });
 
 router.post('/login', authLimiter, (req, res) => {
@@ -60,10 +88,22 @@ router.post('/login', authLimiter, (req, res) => {
     throw new HttpError(401, 'Incorrect mobile number or password');
   }
   if (!user.is_active) throw new HttpError(403, 'This account has been disabled. Please contact the store.');
-  res.json({ token: sign({ sub: user.id, role: 'customer' }), user: fmt.user(user) });
+  res.json({ token: sign({ sub: user.id, role: 'customer' }), user: userOut(user) });
 });
 
-router.get('/me', requireCustomer, (req, res) => res.json({ user: fmt.user(req.user) }));
+router.get('/me', requireCustomer, (req, res) => res.json({ user: userOut(req.user) }));
+
+// Change the branch the customer shops from (and remember their latest location, if shared).
+router.put('/me/branch', requireCustomer, (req, res) => {
+  const body = parse(z.object({ branchId: z.coerce.number().int().positive(), lat, lng }), req.body);
+  const b = checkBranch(body.branchId, req.user.pincode);
+  q.run(
+    `UPDATE users SET branch_id = ?, lat = COALESCE(?, lat), lng = COALESCE(?, lng),
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
+    b.id, body.lat ?? null, body.lng ?? null, req.user.id
+  );
+  res.json({ user: userOut(q.get('SELECT * FROM users WHERE id = ?', req.user.id)) });
+});
 
 router.put('/me', requireCustomer, (req, res) => {
   const body = parse(
@@ -81,7 +121,7 @@ router.put('/me', requireCustomer, (req, res) => {
     body.name ?? u.name, a.line1, a.line2, a.landmark, a.city, a.state, a.pincode,
     body.dob === undefined ? u.dob : body.dob, u.id
   );
-  res.json({ user: fmt.user(q.get('SELECT * FROM users WHERE id = ?', u.id)) });
+  res.json({ user: userOut(q.get('SELECT * FROM users WHERE id = ?', u.id)) });
 });
 
 router.put('/me/password', requireCustomer, (req, res) => {

@@ -178,13 +178,90 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- Supermarket branches. Each has its own address, hours, delivery area and immediate-delivery setting.
+CREATE TABLE IF NOT EXISTS branches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  address TEXT NOT NULL,
+  area TEXT,
+  city TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'Tamil Nadu',
+  pincode TEXT NOT NULL,
+  phone TEXT,
+  lat REAL,
+  lng REAL,
+  open_time TEXT NOT NULL DEFAULT '07:00',
+  close_time TEXT NOT NULL DEFAULT '22:00',
+  delivery_pincodes TEXT NOT NULL DEFAULT '',  -- comma separated; empty = delivers to any PIN code
+  delivery_radius_km REAL NOT NULL DEFAULT 10, -- used to suggest the nearest branch
+  immediate_enabled INTEGER NOT NULL DEFAULT 1,
+  immediate_eta_minutes INTEGER NOT NULL DEFAULT 45,
+  regular_enabled INTEGER NOT NULL DEFAULT 1,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Which products each branch sells, at what price, with how much stock.
+CREATE TABLE IF NOT EXISTS branch_products (
+  branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  price REAL NOT NULL,
+  mrp REAL,
+  stock INTEGER NOT NULL DEFAULT 0,
+  low_stock_threshold INTEGER NOT NULL DEFAULT 10,
+  is_available INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (branch_id, product_id)
+);
 `;
 
 db.exec(SCHEMA);
 
 // Columns added after the first release: add them to databases created before.
-if (!db.prepare('PRAGMA table_info(admins)').all().some((c) => c.name === 'push_token')) {
-  db.exec('ALTER TABLE admins ADD COLUMN push_token TEXT');
+function addColumn(table, column, definition) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+addColumn('admins', 'push_token', 'TEXT');
+// Multi-branch: staff roles, the customer's chosen branch and location, and the branch of every record.
+addColumn('admins', 'role', "TEXT NOT NULL DEFAULT 'SUPER_ADMIN'"); // SUPER_ADMIN | BRANCH_MANAGER
+addColumn('admins', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE SET NULL');
+addColumn('users', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE SET NULL');
+addColumn('users', 'lat', 'REAL');
+addColumn('users', 'lng', 'REAL');
+addColumn('orders', 'branch_id', 'INTEGER REFERENCES branches(id)');
+addColumn('stock_movements', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASCADE');
+addColumn('admin_notifications', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASCADE');
+addColumn('offers', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASCADE'); // NULL = all branches
+
+// First start with branches: create three starter branches, give every existing product to all of them
+// at today's price and stock, and put existing orders, stock history and alerts under the first branch.
+const STARTER_BRANCHES = [
+  ['MPMart Anna Nagar', '2nd Avenue, Anna Nagar', 'Anna Nagar', 'Chennai', '600040', '+91 98765 43210', 13.085, 80.2101],
+  ['MPMart Velachery', '100 Feet Road, Velachery', 'Velachery', 'Chennai', '600042', '+91 98765 43211', 12.9791, 80.2209],
+  ['MPMart Guduvanchery', 'GST Road, Guduvanchery', 'Guduvanchery', 'Chengalpattu', '603202', '+91 98765 43212', 12.845, 80.06],
+];
+if (!db.prepare('SELECT 1 FROM branches LIMIT 1').get()) {
+  db.exec('BEGIN');
+  try {
+    STARTER_BRANCHES.forEach((b, i) =>
+      db.prepare('INSERT INTO branches (name, address, area, city, pincode, phone, lat, lng, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(...b, i)
+    );
+    db.exec(`
+      INSERT OR IGNORE INTO branch_products (branch_id, product_id, price, mrp, stock, low_stock_threshold, is_available)
+        SELECT b.id, p.id, p.price, p.mrp, p.stock, p.low_stock_threshold, 1 FROM products p CROSS JOIN branches b;
+      UPDATE orders SET branch_id = (SELECT MIN(id) FROM branches) WHERE branch_id IS NULL;
+      UPDATE stock_movements SET branch_id = (SELECT MIN(id) FROM branches) WHERE branch_id IS NULL;
+      UPDATE admin_notifications SET branch_id = (SELECT MIN(id) FROM branches) WHERE branch_id IS NULL AND (order_id IS NOT NULL OR product_id IS NOT NULL);
+    `);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 // ---------- Indexes for the columns we filter, join and sort by ----------
@@ -213,6 +290,15 @@ CREATE INDEX IF NOT EXISTS idx_categories_sort ON categories(is_active, sort_ord
 CREATE INDEX IF NOT EXISTS idx_offers_sort ON offers(is_active, sort_order);
 -- Notifications: unread count
 CREATE INDEX IF NOT EXISTS idx_admin_notif_unread ON admin_notifications(is_read);
+-- Branches: storefront by branch, stock filters, per-branch orders, history and alerts
+CREATE INDEX IF NOT EXISTS idx_bp_branch_avail ON branch_products(branch_id, is_available, product_id);
+CREATE INDEX IF NOT EXISTS idx_bp_product ON branch_products(product_id);
+CREATE INDEX IF NOT EXISTS idx_bp_branch_stock ON branch_products(branch_id, stock);
+CREATE INDEX IF NOT EXISTS idx_orders_branch_created ON orders(branch_id, created_at, status, total);
+CREATE INDEX IF NOT EXISTS idx_orders_branch_status ON orders(branch_id, status);
+CREATE INDEX IF NOT EXISTS idx_stock_mov_branch ON stock_movements(branch_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_admin_notif_branch ON admin_notifications(branch_id, id);
+CREATE INDEX IF NOT EXISTS idx_users_branch ON users(branch_id);
 `);
 db.exec('PRAGMA optimize');
 

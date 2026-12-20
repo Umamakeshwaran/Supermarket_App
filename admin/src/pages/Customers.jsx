@@ -7,7 +7,7 @@ import { useApp } from '../App';
 function CustomerDetail({ id, onClose }) {
   const { data, loading, reload, setData } = useApi(`/admin/customers/${id}`);
   const navigate = useNavigate();
-  const { toast } = useApp();
+  const { toast, isSuper } = useApp();
   if (loading && !data) return <Modal title="Customer" onClose={onClose}><Loader /></Modal>;
   const { customer: c, orders } = data;
   const a = c.address;
@@ -33,18 +33,19 @@ function CustomerDetail({ id, onClose }) {
       <div className="card flat">
         <h4>Delivery address</h4>
         <p>{[a.line1, a.line2, a.landmark && `Near ${a.landmark}`].filter(Boolean).join(', ')}<br />{a.city}, {a.state} – {a.pincode}</p>
-        <p className="muted small">Registered {dt(c.createdAt)}{c.dob && ` · DOB ${c.dob}`}</p>
-        <button className={`btn sm ${c.isActive ? 'ghost danger' : 'success'}`} onClick={toggle}>{c.isActive ? 'Disable account' : 'Enable account'}</button>
+        <p className="muted small">Registered {dt(c.createdAt)}{c.dob && ` · DOB ${c.dob}`}{c.branchName && ` · Shops at ${c.branchName}`}</p>
+        {isSuper && <button className={`btn sm ${c.isActive ? 'ghost danger' : 'success'}`} onClick={toggle}>{c.isActive ? 'Disable account' : 'Enable account'}</button>}
       </div>
       <h4>Order history</h4>
       {orders.length === 0 ? <p className="muted">No orders yet.</p> : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Order</th><th>Placed</th><th>Delivery</th><th>Value</th><th>Payment</th><th>Status</th></tr></thead>
+            <thead><tr><th>Order</th><th>Branch</th><th>Placed</th><th>Delivery</th><th>Value</th><th>Payment</th><th>Status</th></tr></thead>
             <tbody>
               {orders.map((o) => (
                 <tr key={o.id} className="clickable" onClick={() => navigate(`/orders?open=${o.id}`)}>
                   <td className="mono">{o.orderNo}</td>
+                  <td>{o.branchName || '—'}</td>
                   <td className="muted">{dt(o.createdAt)}</td>
                   <td>{o.deliveryType === 'IMMEDIATE' ? '⚡ Immediate' : `📅 ${o.deliveryDate}`}</td>
                   <td>{inr(o.total)}</td>
@@ -64,9 +65,10 @@ export default function Customers() {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(null);
   const { data, error, loading, reload } = useApi(`/admin/customers${search ? `?search=${encodeURIComponent(search)}` : ''}`);
+  const { branch, branchName } = useApp();
   return (
     <>
-      <PageHead title="Customers" subtitle={data ? `${data.customers.length} registered` : ''} />
+      <PageHead title="Customers" subtitle={data ? `${data.customers.length} ${branch ? `at ${branchName(branch)} (chose it or ordered there)` : 'registered'}` : ''} />
       <div className="toolbar">
         <input type="search" placeholder="Search name, mobile, city or PIN…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
@@ -75,13 +77,14 @@ export default function Customers() {
         <div className="card">
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Mobile</th><th>Area</th><th>Orders</th><th>Spent</th><th>Last order</th><th>Joined</th></tr></thead>
+              <thead><tr><th>Name</th><th>Mobile</th><th>Area</th><th>Branch</th><th>Orders</th><th>Spent</th><th>Last order</th><th>Joined</th></tr></thead>
               <tbody>
                 {data.customers.map((c) => (
                   <tr key={c.id} className="clickable" onClick={() => setOpen(c.id)}>
                     <td><div className="row"><span className="avatar sm">{c.name[0]}</span>{c.name}{!c.isActive && <span className="badge tone-red">Disabled</span>}</div></td>
                     <td>{c.mobile}</td>
                     <td>{c.address.city} · {c.address.pincode}</td>
+                    <td>{c.branchName ? <span className="branch-tag">{c.branchName}</span> : <span className="muted">—</span>}</td>
                     <td>{c.orderCount}</td>
                     <td>{inr(c.totalSpent)}</td>
                     <td className="muted">{c.lastOrderAt ? dt(c.lastOrderAt) : '—'}</td>

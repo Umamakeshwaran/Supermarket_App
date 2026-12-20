@@ -8,6 +8,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Notifications from 'expo-notifications';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { CartProvider, useCart } from './src/context/CartContext';
+import { BranchProvider } from './src/context/BranchContext';
+import BranchPickerScreen from './src/screens/BranchPickerScreen';
 import { AdminLoginScreen, LoginScreen, RegisterScreen } from './src/screens/AuthScreens';
 import {
   AdminDashboardScreen, AdminMoreScreen, AdminOrderDetailScreen, AdminOrdersScreen, AdminPasswordScreen, AdminStockScreen,
@@ -142,6 +144,7 @@ function Root() {
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit profile' }} />
             <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Change password' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
+            <Stack.Screen name="BranchPicker" component={BranchPickerScreen} options={{ title: 'Choose your branch', presentation: 'modal' }} />
           </>
         )}
       </Stack.Navigator>
@@ -154,8 +157,10 @@ export default function App() {
     <SafeAreaProvider>
       <AuthProvider>
         <CartProvider>
-          <StatusBar style="dark" />
-          <Root />
+          <BranchProvider>
+            <StatusBar style="dark" />
+            <Root />
+          </BranchProvider>
         </CartProvider>
       </AuthProvider>
     </SafeAreaProvider>

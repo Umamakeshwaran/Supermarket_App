@@ -3,6 +3,7 @@ import { FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Tex
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { api, peek } from '../api';
+import { useBranch } from '../context/BranchContext';
 import { Button, CartBar, Empty, ErrorNote, Loading, ProductCard } from '../components/ui';
 import { colors, font, radius, shadow } from '../theme';
 
@@ -38,6 +39,9 @@ export default function ProductListScreen({ navigation, route }) {
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const inputRef = useRef(null);
+  const { branch, version } = useBranch();
+  // A different branch has a different range: clear the old list while the new one loads.
+  useEffect(() => { setProducts(null); }, [version]);
 
   useEffect(() => {
     if (params.title && !isBrowseTab) navigation.setOptions({ title: params.title });
@@ -51,7 +55,7 @@ export default function ProductListScreen({ navigation, route }) {
     useCallback(() => {
       if (peek('/categories')) setCategories(peek('/categories').categories);
       api('/categories').then((d) => setCategories(d.categories)).catch(() => {});
-    }, [])
+    }, [version]) // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   useEffect(() => {
@@ -70,7 +74,7 @@ export default function ProductListScreen({ navigation, route }) {
     if (filters.max) q.set('maxPrice', filters.max);
     q.set('sort', filters.sort);
     const path = `/products?${q}`;
-    const saved = peek(path);
+    const saved = peek(path); // saved copies are kept per branch
     if (saved) setProducts(saved.products); // instant, then refreshed below
     try {
       const d = await api(path);
@@ -79,7 +83,7 @@ export default function ProductListScreen({ navigation, route }) {
     } catch (e) {
       setError(e.message);
     }
-  }, [debounced, category, filters, params.featured]);
+  }, [debounced, category, filters, params.featured, version]);
 
   // Reload whenever the screen comes into view, so admin changes (new products, prices, stock) show up.
   useFocusEffect(
@@ -120,7 +124,7 @@ export default function ProductListScreen({ navigation, route }) {
           </Pressable>
         ))}
       </ScrollView>
-      {products && <Text style={s.count}>{products.length} product{products.length === 1 ? '' : 's'}</Text>}
+      {products && <Text style={s.count}>{products.length} product{products.length === 1 ? '' : 's'}{branch ? ` at ${branch.name}` : ''}</Text>}
     </View>
   );
 

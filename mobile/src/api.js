@@ -55,9 +55,19 @@ const CACHEABLE = [/^\/categories$/, /^\/offers$/, /^\/store$/, /^\/products\?/]
 const MAX_PERSISTED = 40;
 const memory = new Map();
 
-/** Last saved response for a GET path, or undefined. */
+// ---------- Selected branch ----------
+// Every request carries the branch the customer shops from, so the server answers with that
+// branch's products, prices, stock, offers and delivery options. Saved copies are kept per branch.
+let branchId = null;
+export function setApiBranch(id) {
+  branchId = id ? Number(id) : null;
+}
+export const currentApiBranch = () => branchId;
+const cacheKey = (path, b = branchId) => `${b || 0}|${path}`;
+
+/** Last saved response for a GET path at the current branch, or undefined. */
 export function peek(path) {
-  return memory.get(path);
+  return memory.get(cacheKey(path));
 }
 
 /** Load saved responses from the phone into memory (call once at startup). */
@@ -88,7 +98,9 @@ export async function clearApiCache() {
   await AsyncStorage.multiRemove(keys);
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+/** branch: ask about a branch other than the selected one (e.g. re-pricing the cart before switching). */
+export async function api(path, { method = 'GET', body, branch } = {}) {
+  const b = branch || branchId;
   let res;
   try {
     res = await fetch(`${BASE_URL}/api${path}`, {
@@ -97,6 +109,7 @@ export async function api(path, { method = 'GET', body } = {}) {
         Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(b ? { 'X-Branch-Id': String(b) } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -106,6 +119,6 @@ export async function api(path, { method = 'GET', body } = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && token && !/^\/(auth|admin)\/login/.test(path)) onUnauthorized();
   if (!res.ok) throw new ApiError(data.error || 'Something went wrong', res.status, data.details);
-  if (method === 'GET' && CACHEABLE.some((re) => re.test(path))) remember(path, data);
+  if (method === 'GET' && CACHEABLE.some((re) => re.test(path))) remember(cacheKey(path, b), data);
   return data;
 }

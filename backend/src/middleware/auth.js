@@ -31,8 +31,13 @@ function requireCustomer(req, res, next) {
 function requireAdmin(req, res, next) {
   const payload = verify(readToken(req));
   if (!payload || payload.role !== 'admin') return res.status(401).json({ error: 'Admin login required' });
-  const admin = q.get('SELECT id, name, email FROM admins WHERE id = ?', payload.sub);
+  const admin = q.get(
+    `SELECT a.id, a.name, a.email, a.role, a.branch_id, b.name AS branch_name
+       FROM admins a LEFT JOIN branches b ON b.id = a.branch_id WHERE a.id = ?`,
+    payload.sub
+  );
   if (!admin) return res.status(401).json({ error: 'Admin not found' });
+  if (admin.role === 'BRANCH_MANAGER' && !admin.branch_id) return res.status(403).json({ error: 'Your account has no branch assigned. Ask the Super Admin.' });
   req.admin = admin;
   next();
 }

@@ -26,6 +26,9 @@ function product(p) {
     emoji: p.emoji,
     isFeatured: !!p.is_featured,
     isActive: !!p.is_active,
+    // Branch figures: price, MRP, stock and low-stock level above are the branch's own when branch_id is set.
+    branchId: p.branch_id ?? null,
+    isAvailable: p.is_available === undefined ? undefined : !!p.is_available,
     createdAt: p.created_at,
     updatedAt: p.updated_at,
   };
@@ -59,6 +62,9 @@ function user(u) {
       pincode: u.pincode,
     },
     dob: u.dob,
+    branchId: u.branch_id ?? null,
+    branchName: u.branch_name ?? undefined,
+    location: u.lat !== null && u.lat !== undefined ? { lat: u.lat, lng: u.lng } : null,
     isActive: u.is_active === undefined ? true : !!u.is_active,
     createdAt: u.created_at,
     orderCount: u.order_count,
@@ -73,6 +79,8 @@ function order(o, items, history) {
     id: o.id,
     orderNo: o.order_no,
     userId: o.user_id,
+    branchId: o.branch_id ?? null,
+    branchName: o.branch_name ?? null,
     status: o.status,
     deliveryType: o.delivery_type,
     deliveryDate: o.delivery_date,

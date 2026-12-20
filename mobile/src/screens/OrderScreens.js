@@ -29,6 +29,7 @@ export function OrderSuccessScreen({ navigation, route }) {
         <View style={s.successCard}>
           <Text style={s.muted}>Order ID</Text>
           <Text style={s.orderNo} selectable>{order.orderNo}</Text>
+          {order.branch && <Text style={s.successLine}>🏬 From {order.branch.name}</Text>}
           <Text style={s.successLine}>{deliveryText(order)}</Text>
           <Text style={s.successLine}>💵 Pay {inr(order.total)} on delivery ({order.paymentPreference === 'UPI' ? 'UPI' : 'Cash'})</Text>
         </View>
@@ -83,7 +84,7 @@ export function OrdersScreen({ navigation }) {
                   <Text style={s.cardNo}>{o.orderNo}</Text>
                   <StatusPill status={o.status} />
                 </View>
-                <Text style={s.cardMeta}>{dateTime(o.createdAt)} · {o.itemCount} item{o.itemCount === 1 ? '' : 's'}</Text>
+                <Text style={s.cardMeta}>{dateTime(o.createdAt)} · {o.itemCount} item{o.itemCount === 1 ? '' : 's'}{o.branchName ? ` · 🏬 ${o.branchName}` : ''}</Text>
                 <View style={s.emojiRow}>
                   {o.items.slice(0, 6).map((i) => <ProductImage key={i.id} product={i} size={36} />)}
                   {o.items.length > 6 && <Text style={s.muted}>+{o.items.length - 6}</Text>}
@@ -181,6 +182,7 @@ export function OrderDetailScreen({ navigation, route }) {
           <StatusPill status={order.status} />
         </View>
         <Text style={s.cardMeta}>Placed {dateTime(order.createdAt)}</Text>
+        {order.branch && <Text style={[s.cardMeta, { marginTop: 4 }]}>🏬 {order.branch.name} · {order.branch.area || order.branch.city}{order.branch.phone ? ` · 📞 ${order.branch.phone}` : ''}</Text>}
         <Text style={[s.cardMeta, { marginTop: 4 }]}>{deliveryText(order)}</Text>
         {cancelled ? (
           <View style={s.cancelBox}><Text style={{ color: colors.red, fontWeight: '700' }}>This order was cancelled{order.cancelReason ? `: ${order.cancelReason}` : ''}</Text></View>

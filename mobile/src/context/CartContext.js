@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 
@@ -10,6 +10,8 @@ const KEY = 'fm_cart_v1';
 export function CartProvider({ children }) {
   const [lines, setLines] = useState({}); // { [productId]: { product, quantity } }
   const [loaded, setLoaded] = useState(false);
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
@@ -79,6 +81,31 @@ export function CartProvider({ children }) {
     });
   }, []);
 
+  /**
+   * Switch the cart to another branch's products: products it does not sell are removed, prices and stock
+   * become that branch's, and quantities above its stock are lowered. Returns the names that changed.
+   */
+  const replaceFromBranch = useCallback((products) => {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const removed = [];
+    const capped = [];
+    // Worked out from the current cart right away (not inside a state updater) so the caller gets the changes.
+    const next = {};
+    for (const [id, line] of Object.entries(linesRef.current)) {
+      const p = byId.get(Number(id));
+      if (!p || p.stock <= 0) {
+        removed.push(line.product.name);
+        continue;
+      }
+      const max = Math.max(0, Math.min(p.stock, p.maxPerOrder || 10));
+      if (line.quantity > max) capped.push(`${p.name} (now ${max})`);
+      next[id] = { product: { ...line.product, ...p }, quantity: Math.min(line.quantity, max) };
+    }
+    linesRef.current = next;
+    setLines(next);
+    return { removed, capped };
+  }, []);
+
   const clear = useCallback(() => setLines({}), []);
 
   const value = useMemo(() => {
@@ -97,10 +124,11 @@ export function CartProvider({ children }) {
       remove,
       setQuantity,
       syncFromQuote,
+      replaceFromBranch,
       clear,
       maxFor,
     };
-  }, [lines, add, decrement, remove, setQuantity, syncFromQuote, clear]);
+  }, [lines, add, decrement, remove, setQuantity, syncFromQuote, replaceFromBranch, clear]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import { api, auth, API_URL, dt } from './api';
+import { api, auth, API_URL, dt, branchPref } from './api';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Orders from './pages/Orders';
@@ -13,22 +13,28 @@ import Customers from './pages/Customers';
 import Reports from './pages/Reports';
 import Offers from './pages/Offers';
 import Settings from './pages/Settings';
+import Branches from './pages/Branches';
+import Staff from './pages/Staff';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
 
+// [path, icon, label, super-admin only]
 const NAV = [
   ['/', '📊', 'Dashboard'],
   ['/orders', '🧾', 'Orders'],
   ['/delivery', '🚚', 'Delivery'],
   ['/products', '🛍️', 'Products'],
-  ['/categories', '🗂️', 'Categories'],
+  ['/categories', '🗂️', 'Categories', true],
   ['/inventory', '📦', 'Inventory'],
   ['/customers', '👥', 'Customers'],
   ['/reports', '📈', 'Reports'],
-  ['/offers', '🏷️', 'Offers'],
+  ['/offers', '🏷️', 'Offers', true],
+  ['/branches', '🏬', 'Branches'],
+  ['/staff', '🔑', 'Staff', true],
   ['/settings', '⚙️', 'Settings'],
 ];
+export const isSuperAdmin = (admin) => admin && admin.role !== 'BRANCH_MANAGER';
 
 function beep() {
   try {
@@ -50,6 +56,22 @@ function beep() {
 }
 
 function Shell({ admin, onLogout }) {
+  const isSuper = isSuperAdmin(admin);
+  // Super Admin: chosen branch ('' = all). Branch manager: always their own branch.
+  const [branch, setBranchState] = useState(() => (isSuper ? branchPref.get() : String(admin.branchId)));
+  const [branches, setBranches] = useState([]);
+  const loadBranches = useCallback(() => api('/admin/branches').then((d) => setBranches(d.branches)).catch(() => {}), []);
+  useEffect(() => { loadBranches(); }, [loadBranches]);
+  useEffect(() => {
+    // Forget a saved branch that no longer exists.
+    if (isSuper && branch && branches.length && !branches.some((b) => String(b.id) === branch)) setBranch('');
+  }, [branches]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setBranch = (id) => {
+    if (!isSuper) return;
+    branchPref.set(id);
+    setBranchState(String(id || ''));
+  };
+  const branchName = (id) => branches.find((b) => b.id === Number(id))?.name || '';
   const [menuOpen, setMenuOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -76,7 +98,7 @@ function Shell({ admin, onLogout }) {
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [branch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Subscribe to live events from any page: returns an unsubscribe fn.
   const onLive = useCallback((fn) => {
@@ -91,8 +113,12 @@ function Shell({ admin, onLogout }) {
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
     socket.on('notification', (n) => {
-      setNotifications((list) => [n, ...list].slice(0, 100));
-      setUnread((u) => u + 1);
+      // While a Super Admin is looking at one branch, alerts from the others still toast but stay out of the bell list.
+      const current = branchPref.get();
+      if (!isSuper || !current || !n.branch_id || String(n.branch_id) === current) {
+        setNotifications((list) => [n, ...list].slice(0, 100));
+        setUnread((u) => u + 1);
+      }
       if (n.type === 'NEW_ORDER') {
         beep();
         toast(n.title, 'order', { label: 'View', to: `/orders?open=${n.order_id}` });
@@ -108,7 +134,7 @@ function Shell({ admin, onLogout }) {
       socket.on(ev, (data) => listeners.current.forEach((fn) => fn(ev, data)));
     }
     return () => socket.disconnect();
-  }, [loadNotifications, toast, navigate]);
+  }, [loadNotifications, toast, navigate, isSuper]);
 
   const markAllRead = async () => {
     const before = { unread, notifications };
@@ -130,22 +156,26 @@ function Shell({ admin, onLogout }) {
   };
 
   return (
-    <AppCtx.Provider value={{ admin, toast, onLive }}>
+    <AppCtx.Provider value={{ admin, isSuper, branch, setBranch, branches, branchName, reloadBranches: loadBranches, toast, onLive }}>
       <div className={`shell ${menuOpen ? 'menu-open' : ''}`}>
         <aside className="sidebar">
           <div className="brand">
             <span className="brand-logo">🛒</span>
             <div>
               <strong>MPMart</strong>
-              <small>Super Admin</small>
+              <small>{isSuper ? 'Super Admin' : `Manager · ${admin.branchName || 'Branch'}`}</small>
             </div>
           </div>
           <nav>
-            {NAV.map(([to, icon, label]) => (
+            {NAV.filter(([, , , superOnly]) => isSuper || !superOnly).map(([to, icon, label]) => (
+              label === 'Branches' && !isSuper ? (
+                <NavLink key={to} to={to} className="nav-link"><span className="nav-icon">{icon}</span>My branch</NavLink>
+              ) : (
               <NavLink key={to} to={to} end={to === '/'} className="nav-link">
                 <span className="nav-icon">{icon}</span>
                 {label}
               </NavLink>
+              )
             ))}
           </nav>
           <div className="sidebar-foot">
@@ -156,6 +186,17 @@ function Shell({ admin, onLogout }) {
         <div className="main">
           <header className="topbar">
             <button className="icon-btn hamburger" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">☰</button>
+            {isSuper ? (
+              <label className="branch-switch" title="Show one branch, or all branches together">
+                <span>🏬</span>
+                <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch">
+                  <option value="">All branches</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.isActive ? '' : ' (closed)'}</option>)}
+                </select>
+              </label>
+            ) : (
+              <span className="branch-switch fixed">🏬 {admin.branchName}</span>
+            )}
             <div className="topbar-spacer" />
             <div className="bell-wrap">
               <button className="icon-btn bell" onClick={() => setBellOpen((o) => !o)} aria-label="Notifications">
@@ -176,6 +217,7 @@ function Shell({ admin, onLogout }) {
                         </span>
                         <span>
                           <strong>{n.title}</strong>
+                          {isSuper && !branch && n.branch_name && !n.title.includes(n.branch_name) && <small className="muted">🏬 {n.branch_name}</small>}
                           {n.body && <small>{n.body}</small>}
                           <small className="muted">{dt(n.created_at)}</small>
                         </span>
@@ -191,7 +233,8 @@ function Shell({ admin, onLogout }) {
               <button className="btn ghost sm" onClick={onLogout}>Log out</button>
             </div>
           </header>
-          <main className="content">
+          {/* Changing branch re-opens the page so it loads that branch's data. */}
+          <main className="content" key={branch}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/orders" element={<Orders />} />
@@ -203,6 +246,10 @@ function Shell({ admin, onLogout }) {
               <Route path="/reports" element={<Reports />} />
               <Route path="/offers" element={<Offers />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/branches" element={<Branches />} />
+              {isSuper && <Route path="/staff" element={<Staff />} />}
+              {!isSuper && <Route path="/categories" element={<Navigate to="/" replace />} />}
+              {!isSuper && <Route path="/offers" element={<Navigate to="/" replace />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>

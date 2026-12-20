@@ -42,8 +42,31 @@ export function ImageInput({ value, onChange }) {
   );
 }
 
-function ProductForm({ product, categories, onClose, onSaved }) {
-  const [f, setF] = useState(product ? { ...EMPTY, ...product, categoryId: product.categoryId || '', mrp: product.mrp || '' } : EMPTY);
+/** One row per branch: sold there or not, and the branch's own price, MRP, stock and alert level. */
+function initialLines(product, branches) {
+  return branches.map((b) => {
+    const l = product?.branches?.find((x) => x.branchId === b.id);
+    return l
+      ? { branchId: b.id, name: b.name, isAvailable: l.isAvailable, price: l.price, mrp: l.mrp ?? '', stock: l.stock, lowStockThreshold: l.lowStockThreshold }
+      : { branchId: b.id, name: b.name, isAvailable: !product, price: product?.price ?? '', mrp: product?.mrp ?? '', stock: 0, lowStockThreshold: product?.lowStockThreshold ?? 10, isNew: true };
+  });
+}
+
+function ProductForm({ product, categories, branches, onClose, onSaved }) {
+  // The list may show one branch's price; the form edits the product's base figures.
+  const base = product?.base || {};
+  const [f, setF] = useState(product ? { ...EMPTY, ...product, ...base, categoryId: product.categoryId || '', mrp: (base.mrp ?? product.mrp) || '' } : EMPTY);
+  const [lines, setLines] = useState(() => initialLines(product, branches));
+  const setLine = (i, k, v) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
+  // Typing the base price fills it in for branches that still have no price of their own.
+  const setBase = (k) => (e) => {
+    const v = e.target.value;
+    setF((x) => ({ ...x, [k]: v }));
+    if (k === 'price' || k === 'mrp' || k === 'lowStockThreshold') {
+      const field = k;
+      setLines((ls) => ls.map((l) => (l.isNew || l[field] === '' || l[field] === f[k] ? { ...l, [field]: v } : l)));
+    }
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e && e.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
@@ -52,17 +75,31 @@ function ProductForm({ product, categories, onClose, onSaved }) {
     e.preventDefault();
     setBusy(true);
     setError('');
+    if (!lines.some((l) => l.isAvailable)) {
+      setBusy(false);
+      return setError('Tick at least one branch that sells this product');
+    }
     const body = {
       ...f,
       categoryId: f.categoryId ? Number(f.categoryId) : null,
       mrp: f.mrp === '' ? null : Number(f.mrp),
       price: Number(f.price),
-      stock: Number(f.stock),
+      stock: 0,
       lowStockThreshold: Number(f.lowStockThreshold),
       maxPerOrder: Number(f.maxPerOrder),
       imageUrl: f.imageUrl || null,
       emoji: f.emoji || null,
+      branches: lines.map((l) => ({
+        branchId: l.branchId,
+        isAvailable: l.isAvailable,
+        price: Number(l.price || f.price),
+        mrp: l.mrp === '' || l.mrp === null ? null : Number(l.mrp),
+        stock: Number(l.stock || 0),
+        lowStockThreshold: Number(l.lowStockThreshold === '' ? f.lowStockThreshold : l.lowStockThreshold),
+      })),
     };
+    delete body.branchId;
+    delete body.isAvailable;
     try {
       const d = product
         ? await api(`/admin/products/${product.id}`, { method: 'PUT', body })
@@ -92,16 +129,70 @@ function ProductForm({ product, categories, onClose, onSaved }) {
           </select>
         </Field>
         <Field label="Unit / pack size *" hint="e.g. 1 kg, 500 ml, 6 pcs"><input value={f.unit} onChange={set('unit')} required /></Field>
-        <Field label="Selling price (₹) *"><input type="number" step="0.01" min="0.01" value={f.price} onChange={set('price')} required /></Field>
-        <Field label="MRP (₹)" hint="Shown struck-through when higher than price"><input type="number" step="0.01" min="0" value={f.mrp} onChange={set('mrp')} /></Field>
-        <Field label="Stock quantity"><input type="number" min="0" value={f.stock} onChange={set('stock')} /></Field>
-        <Field label="Low-stock alert at"><input type="number" min="0" value={f.lowStockThreshold} onChange={set('lowStockThreshold')} /></Field>
+        <Field label="Base selling price (₹) *" hint="Default for branches; each branch can differ below"><input type="number" step="0.01" min="0.01" value={f.price} onChange={setBase('price')} required /></Field>
+        <Field label="Base MRP (₹)" hint="Shown struck-through when higher than price"><input type="number" step="0.01" min="0" value={f.mrp} onChange={setBase('mrp')} /></Field>
+        <Field label="Low-stock alert at (default)"><input type="number" min="0" value={f.lowStockThreshold} onChange={setBase('lowStockThreshold')} /></Field>
         <Field label="Max per order"><input type="number" min="1" max="100" value={f.maxPerOrder} onChange={set('maxPerOrder')} /></Field>
         <Field label="Emoji (fallback icon)"><input value={f.emoji || ''} onChange={set('emoji')} maxLength={8} placeholder="🍎" /></Field>
+        <div className="span-2">
+          <span className="field-label">Branch location, price and stock *</span>
+          <div className="table-wrap">
+            <table className="branch-lines">
+              <thead><tr><th>Sold at</th><th>Price (₹)</th><th>MRP (₹)</th><th>Stock</th><th>Alert at</th></tr></thead>
+              <tbody>
+                {lines.map((l, i) => (
+                  <tr key={l.branchId} className={l.isAvailable ? '' : 'off'}>
+                    <td><label className="check" style={{ margin: 0 }}><input type="checkbox" checked={l.isAvailable} onChange={(e) => setLine(i, 'isAvailable', e.target.checked)} /> {l.name}</label></td>
+                    <td><input type="number" step="0.01" min="0.01" value={l.price} onChange={(e) => setLine(i, 'price', e.target.value)} required={l.isAvailable} /></td>
+                    <td><input type="number" step="0.01" min="0" value={l.mrp} onChange={(e) => setLine(i, 'mrp', e.target.value)} /></td>
+                    <td><input type="number" min="0" value={l.stock} onChange={(e) => setLine(i, 'stock', e.target.value)} /></td>
+                    <td><input type="number" min="0" value={l.lowStockThreshold} onChange={(e) => setLine(i, 'lowStockThreshold', e.target.value)} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <span className="field-hint">Untick a branch to stop selling there; its stock is kept. Stock changes are recorded in the stock movement log.</span>
+        </div>
         <Field label="Product image" span><ImageInput value={f.imageUrl} onChange={set('imageUrl')} /></Field>
         <Field label="Description" span><textarea rows={3} value={f.description || ''} onChange={set('description')} /></Field>
         <label className="check"><input type="checkbox" checked={f.isFeatured} onChange={set('isFeatured')} /> Featured on home screen</label>
         <label className="check"><input type="checkbox" checked={f.isActive} onChange={set('isActive')} /> Visible to customers</label>
+      </form>
+    </Modal>
+  );
+}
+
+/** Branch manager (or Super Admin viewing one branch): this branch's price, stock and availability. */
+function BranchPriceForm({ product, branchId, branchName, onClose, onSaved }) {
+  const [f, setF] = useState({ isAvailable: product.isAvailable !== false, price: product.price, mrp: product.mrp ?? '', stock: product.stock, lowStockThreshold: product.lowStockThreshold });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const d = await api(`/admin/products/${product.id}/branches/${branchId}`, {
+        method: 'PUT',
+        body: { isAvailable: f.isAvailable, price: Number(f.price), mrp: f.mrp === '' ? null : Number(f.mrp), stock: Number(f.stock), lowStockThreshold: Number(f.lowStockThreshold) },
+      });
+      onSaved(d.product);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={`${product.name} · ${branchName}`} onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" form="bpf" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
+      <form id="bpf" onSubmit={save} className="form-grid">
+        {error && <div className="alert error span-2">{error}</div>}
+        <Field label="Selling price (₹)"><input type="number" step="0.01" min="0.01" required value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+        <Field label="MRP (₹)"><input type="number" step="0.01" min="0" value={f.mrp} onChange={(e) => setF({ ...f, mrp: e.target.value })} /></Field>
+        <Field label="Stock"><input type="number" min="0" value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} /></Field>
+        <Field label="Low-stock alert at"><input type="number" min="0" value={f.lowStockThreshold} onChange={(e) => setF({ ...f, lowStockThreshold: e.target.value })} /></Field>
+        <label className="check span-2"><input type="checkbox" checked={f.isAvailable} onChange={(e) => setF({ ...f, isAvailable: e.target.checked })} /> Sold at {branchName}</label>
       </form>
     </Modal>
   );
@@ -116,7 +207,8 @@ export default function Products() {
   if (category) q.set('category', category);
   const { data, error, loading, reload, setData } = useApi(`/admin/products?${q}`);
   const cats = useApi('/admin/categories');
-  const { toast } = useApp();
+  const { toast, isSuper, branch, branches, branchName } = useApp();
+  const [branchEdit, setBranchEdit] = useState(null);
 
   const remove = async (p) => {
     if (!window.confirm(`Remove "${p.name}"?`)) return;
@@ -135,8 +227,8 @@ export default function Products() {
 
   return (
     <>
-      <PageHead title="Products" subtitle={data ? `${data.products.length} products` : ''}>
-        <button className="btn primary" onClick={() => setEditing('new')}>＋ Add product</button>
+      <PageHead title="Products" subtitle={data ? `${data.products.length} products${branch ? ` at ${branchName(branch)}` : ' across all branches'}` : ''}>
+        {isSuper && <button className="btn primary" onClick={() => setEditing('new')}>＋ Add product</button>}
       </PageHead>
       <div className="toolbar">
         <input type="search" placeholder="Search products…" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -163,10 +255,18 @@ export default function Products() {
                   {p.mrp > p.price && <><s className="muted">{inr(p.mrp)}</s><span className="badge tone-green">{p.discountPercent}% off</span></>}
                 </div>
                 <StockBadge status={p.stockStatus} stock={p.stock} />
+                {!branch && (
+                  <div className="branch-chips" title="Branches that sell this product">
+                    {p.branches.map((l) => (
+                      <span key={l.branchId} className={`chip ${l.isAvailable ? '' : 'off'}`}>{l.branchName.replace(/^MPMart\s+/i, '')}{l.isAvailable ? ` · ${l.stock}` : ''}</span>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="pc-actions">
-                <button className="btn ghost sm" onClick={() => setEditing(p)}>Edit</button>
-                <button className="btn ghost sm danger" onClick={() => remove(p)}>Remove</button>
+                {branch && <button className="btn ghost sm" onClick={() => setBranchEdit(p)}>{isSuper ? 'Branch price & stock' : 'Edit price & stock'}</button>}
+                {isSuper && <button className="btn ghost sm" onClick={() => setEditing(p)}>Edit</button>}
+                {isSuper && <button className="btn ghost sm danger" onClick={() => remove(p)}>Remove</button>}
               </div>
             </div>
           ))}
@@ -176,8 +276,18 @@ export default function Products() {
         <ProductForm
           product={editing === 'new' ? null : editing}
           categories={cats.data?.categories || []}
+          branches={branches}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); toast('Product saved', 'success'); reload(); }}
+        />
+      )}
+      {branchEdit && (
+        <BranchPriceForm
+          product={branchEdit}
+          branchId={Number(branch)}
+          branchName={branchName(branch)}
+          onClose={() => setBranchEdit(null)}
+          onSaved={() => { setBranchEdit(null); toast('Saved', 'success'); reload(); }}
         />
       )}
     </>

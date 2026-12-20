@@ -110,6 +110,7 @@ export function AuthProvider({ children }) {
       login: (mobile, password) => signIn('/auth/login', { mobile, password }),
       register: (data) => signIn('/auth/register', data),
       adminLogin,
+      setUser,
       updateProfile: async (data) => {
         const d = await api('/auth/me', { method: 'PUT', body: data });
         setUser(d.user);

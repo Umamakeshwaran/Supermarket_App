@@ -5,6 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api, peek } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { CartBar, ErrorNote, FadeIn, LazyProvider, LazyView, Loading, ProductCard, Section, Tap, useLazyScroll } from '../components/ui';
 import { colors, font, inr, radius, shadow } from '../theme';
 
@@ -25,8 +26,11 @@ function fromCache() {
 
 export default function HomeScreen({ navigation }) {
   const { user } = useAuth();
+  const { branch, version } = useBranch();
   // Show the last saved copy instantly (no spinner on return visits); load() then refreshes it.
   const [data, setData] = useState(() => fromCache());
+  // A different branch: show its saved copy (or a spinner) straight away, then load it.
+  useEffect(() => { setData(fromCache()); }, [version]);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const lazy = useLazyScroll();
@@ -39,7 +43,7 @@ export default function HomeScreen({ navigation }) {
     } catch (e) {
       setError(e.message);
     }
-  }, []);
+  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reload whenever the screen comes into view, so admin changes (new products, prices, stock) show up.
   useFocusEffect(
@@ -69,9 +73,22 @@ export default function HomeScreen({ navigation }) {
           <SafeAreaView edges={['top']}>
             <Text style={s.hello}>{greeting()},</Text>
             <Text style={s.name}>{user?.name?.split(' ')[0]} 👋</Text>
+            <Tap onPress={() => navigation.navigate('BranchPicker')} style={s.branch} accessibilityLabel="Change branch">
+              <Text style={s.branchIcon}>🏬</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={s.branchLabel}>Shopping from</Text>
+                <Text style={s.branchName} numberOfLines={1}>{branch ? branch.name : 'Choose a branch'}</Text>
+                {branch && (
+                  <Text style={s.branchMeta} numberOfLines={1}>
+                    {branch.area || branch.city}{branch.distanceKm != null ? ` · ${branch.distanceKm} km` : ''} · {branch.openTime}–{branch.closeTime}
+                  </Text>
+                )}
+              </View>
+              <Text style={s.addrChange}>Change ›</Text>
+            </Tap>
             <Pressable onPress={() => navigation.navigate('EditProfile')} style={s.addr}>
-              <Text style={s.addrText} numberOfLines={1}>📍 {user?.address?.line1}, {user?.address?.city}</Text>
-              <Text style={s.addrChange}>Change</Text>
+              <Text style={s.addrText} numberOfLines={1}>📍 Deliver to {user?.address?.line1}, {user?.address?.city}</Text>
+              <Text style={s.addrChange}>Edit</Text>
             </Pressable>
             <Tap onPress={() => navigation.navigate('Browse', { focus: Date.now() })} style={s.search}>
               <Text style={s.searchText}>🔍  Search for milk, rice, fruits…</Text>
@@ -178,6 +195,11 @@ const s = StyleSheet.create({
   hello: { color: '#dcfce7', fontSize: font.md, marginTop: 8 },
   name: { color: '#fff', fontSize: font.xxl, fontWeight: '900' },
   addr: { flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 8 },
+  branch: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
+  branchIcon: { fontSize: 24 },
+  branchLabel: { color: '#dcfce7', fontSize: font.xs, fontWeight: '700' },
+  branchName: { color: '#fff', fontSize: font.md, fontWeight: '900' },
+  branchMeta: { color: '#ecfdf5', fontSize: font.xs },
   addrText: { color: '#fff', fontSize: font.sm, flexShrink: 1 },
   addrChange: { color: '#fde68a', fontWeight: '800', fontSize: font.sm },
   search: { backgroundColor: '#fff', borderRadius: radius.md, padding: 15, marginTop: 14, ...shadow },

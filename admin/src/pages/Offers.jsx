@@ -3,18 +3,19 @@ import { api, optimistic } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field } from '../components/ui';
 import { useApp } from '../App';
 
-const EMPTY = { title: '', subtitle: '', badge: '', color: '#16a34a', emoji: '🎉', categoryId: '', isActive: true, sortOrder: 0 };
+const EMPTY = { title: '', subtitle: '', badge: '', color: '#16a34a', emoji: '🎉', categoryId: '', branchId: '', isActive: true, sortOrder: 0 };
 
 export default function Offers() {
   const { data, error, loading, reload, setData } = useApi('/admin/offers');
   const cats = useApi('/admin/categories');
   const [edit, setEdit] = useState(null);
-  const { toast } = useApp();
+  const { toast, branches } = useApp();
 
   const save = async (e) => {
     e.preventDefault();
     try {
-      const body = { ...edit, categoryId: edit.categoryId ? Number(edit.categoryId) : null, sortOrder: Number(edit.sortOrder) };
+      const body = { ...edit, categoryId: edit.categoryId ? Number(edit.categoryId) : null, branchId: edit.branchId ? Number(edit.branchId) : null, sortOrder: Number(edit.sortOrder) };
+      delete body.branchName;
       if (edit.id) await api(`/admin/offers/${edit.id}`, { method: 'PUT', body });
       else await api('/admin/offers', { method: 'POST', body });
       setEdit(null);
@@ -52,8 +53,9 @@ export default function Offers() {
                 {o.badge && <span className="offer-badge">{o.badge}</span>}
                 <h3>{o.title}</h3>
                 <p>{o.subtitle}</p>
+                <p><small>🏬 {o.branchName || 'All branches'}</small></p>
                 <div className="row">
-                  <button className="btn sm light" onClick={() => setEdit({ ...EMPTY, ...o, categoryId: o.categoryId || '' })}>Edit</button>
+                  <button className="btn sm light" onClick={() => setEdit({ ...EMPTY, ...o, categoryId: o.categoryId || '', branchId: o.branchId || '' })}>Edit</button>
                   <button className="btn sm light" onClick={() => remove(o)}>Delete</button>
                 </div>
               </div>
@@ -75,6 +77,12 @@ export default function Offers() {
               <select value={edit.categoryId} onChange={(e) => setEdit({ ...edit, categoryId: e.target.value })}>
                 <option value="">— None —</option>
                 {(cats.data?.categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Show at">
+              <select value={edit.branchId} onChange={(e) => setEdit({ ...edit, branchId: e.target.value })}>
+                <option value="">All branches</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name} only</option>)}
               </select>
             </Field>
             <Field label="Sort order"><input type="number" value={edit.sortOrder} onChange={(e) => setEdit({ ...edit, sortOrder: e.target.value })} /></Field>

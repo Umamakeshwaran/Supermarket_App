@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { inr, downloadCsv, todayIST } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, StockBadge, Thumb } from '../components/ui';
+import { useApp } from '../App';
 
 function SalesReport() {
   const [period, setPeriod] = useState('daily');
@@ -11,6 +12,7 @@ function SalesReport() {
   if (from) q.set('from', from);
   if (to) q.set('to', to);
   const { data, error, loading, reload } = useApi(`/admin/reports/sales?${q}`);
+  const { branch, branchName, isSuper } = useApp();
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   const s = data?.summary;
   return (
@@ -27,7 +29,7 @@ function SalesReport() {
       </div>
       {loading && !data ? <Loader /> : (
         <>
-          <p className="muted">Showing {data.from} to {data.to} (IST)</p>
+          <p className="muted">Showing {data.from} to {data.to} (IST) · {branch ? branchName(branch) : 'all branches combined'}</p>
           <div className="stats-grid">
             <div className="card stat"><div className="stat-icon tone-green">💰</div><div><div className="stat-label">Gross sales</div><div className="stat-value">{inr(s.gross_sales)}</div></div></div>
             <div className="card stat"><div className="stat-icon tone-blue">✅</div><div><div className="stat-label">Delivered sales</div><div className="stat-value">{inr(s.delivered_sales)}</div></div></div>
@@ -35,6 +37,25 @@ function SalesReport() {
             <div className="card stat"><div className="stat-icon tone-violet">🧾</div><div><div className="stat-label">Orders</div><div className="stat-value">{s.orders}</div><div className="stat-sub">⚡ {s.immediate_orders} · 📅 {s.regular_orders}</div></div></div>
             <div className="card stat"><div className="stat-icon tone-red">❌</div><div><div className="stat-label">Cancelled</div><div className="stat-value">{s.cancelled}</div></div></div>
           </div>
+          {isSuper && !branch && data.byBranch.length > 0 && (
+            <div className="card">
+              <div className="card-head">
+                <h3>By branch</h3>
+                <button className="btn ghost sm" onClick={() => downloadCsv(`/admin/reports/sales?${q}&format=csv&table=branches`, `sales-by-branch-${data.from}-to-${data.to}.csv`)}>⬇ CSV</button>
+              </div>
+              <div className="table-wrap"><table>
+                <thead><tr><th>Branch</th><th>Orders</th><th>Cancelled</th><th>Gross</th><th>Delivered</th><th>Collected</th><th>Cash</th><th>UPI</th><th>Avg order</th><th>Share</th></tr></thead>
+                <tbody>{data.byBranch.map((r) => (
+                  <tr key={r.branch_id}>
+                    <td><strong>{r.branch}</strong></td><td>{r.orders}</td><td>{r.cancelled}</td><td>{inr(r.gross_sales)}</td><td>{inr(r.delivered_sales)}</td>
+                    <td>{inr(r.collected)}</td><td>{inr(r.cash_collected)}</td><td>{inr(r.upi_collected)}</td><td>{inr(r.avg_order_value)}</td>
+                    <td>{s.gross_sales > 0 ? `${Math.round((r.gross_sales / s.gross_sales) * 100)}%` : '—'}</td>
+                  </tr>
+                ))}</tbody>
+                <tfoot><tr><th>All branches</th><th>{s.orders}</th><th>{s.cancelled}</th><th>{inr(s.gross_sales)}</th><th>{inr(s.delivered_sales)}</th><th>{inr(s.collected)}</th><th /><th /><th /><th>100%</th></tr></tfoot>
+              </table></div>
+            </div>
+          )}
           <div className="card">
             <div className="card-head"><h3>Sales by {period.replace('ly', '').replace('dai', 'day')}</h3></div>
             {data.series.length === 0 ? <p className="muted pad">No orders in this range.</p> : (
@@ -84,6 +105,7 @@ function SalesReport() {
 
 function InventoryReport() {
   const { data, error, loading, reload } = useApi('/admin/reports/inventory');
+  const { branch } = useApp();
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (loading && !data) return <Loader />;
   const s = data.summary;
@@ -99,12 +121,24 @@ function InventoryReport() {
         <div className="card stat"><div className="stat-icon tone-amber">⚠️</div><div><div className="stat-label">Low stock</div><div className="stat-value">{s.lowStock}</div></div></div>
         <div className="card stat"><div className="stat-icon tone-red">⛔</div><div><div className="stat-label">Out of stock</div><div className="stat-value">{s.outOfStock}</div></div></div>
       </div>
+      {!branch && data.byBranch.length > 1 && (
+        <div className="card">
+          <div className="card-head"><h3>By branch</h3></div>
+          <div className="table-wrap"><table>
+            <thead><tr><th>Branch</th><th>Products</th><th>Units</th><th>Stock value</th><th>Low stock</th><th>Out of stock</th></tr></thead>
+            <tbody>{data.byBranch.map((b) => (
+              <tr key={b.branchId}><td><strong>{b.branch}</strong></td><td>{b.products}</td><td>{b.units}</td><td>{inr(b.stockValue)}</td><td>{b.lowStock}</td><td>{b.outOfStock}</td></tr>
+            ))}</tbody>
+          </table></div>
+        </div>
+      )}
       <div className="card">
         <div className="table-wrap"><table>
-          <thead><tr><th>Product</th><th>Category</th><th>Stock</th><th>Status</th><th>Sold (30d)</th><th>Restocked (30d)</th><th>Days of cover</th><th>Stock value</th></tr></thead>
+          <thead><tr><th>Product</th>{!branch && <th>Branch</th>}<th>Category</th><th>Stock</th><th>Status</th><th>Sold (30d)</th><th>Restocked (30d)</th><th>Days of cover</th><th>Stock value</th></tr></thead>
           <tbody>{data.products.map((p) => (
-            <tr key={p.id}>
+            <tr key={`${p.branchId}-${p.id}`}>
               <td><div className="row"><Thumb imageUrl={p.imageUrl} emoji={p.emoji} size={30} />{p.name}</div></td>
+              {!branch && <td>{p.branchName}</td>}
               <td>{p.categoryName}</td><td>{p.stock}</td><td><StockBadge status={p.stockStatus} stock={p.stock} /></td>
               <td>{p.sold30d}</td><td>{p.restocked30d}</td><td>{p.daysOfCover ?? '—'}</td><td>{inr(p.stockValue)}</td>
             </tr>
@@ -119,7 +153,7 @@ export default function Reports() {
   const [tab, setTab] = useState('sales');
   return (
     <>
-      <PageHead title="Reports" subtitle="Daily, weekly and monthly sales · inventory health" />
+      <PageHead title="Reports" subtitle="Daily, weekly and monthly sales · inventory health · pick a branch at the top, or all branches for the consolidated view" />
       <div className="tabs">
         <button className={`tab ${tab === 'sales' ? 'active' : ''}`} onClick={() => setTab('sales')}>📈 Sales</button>
         <button className={`tab ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>📦 Inventory</button>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, FlatList, Linking, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
@@ -183,6 +183,10 @@ export function OrderDetailScreen({ navigation, route }) {
         </View>
         <Text style={s.cardMeta}>Placed {dateTime(order.createdAt)}</Text>
         {order.branch && <Text style={[s.cardMeta, { marginTop: 4 }]}>🏬 {order.branch.name} · {order.branch.area || order.branch.city}{order.branch.phone ? ` · 📞 ${order.branch.phone}` : ''}</Text>}
+        <View style={{ flexDirection: 'row', gap: 18, marginTop: 6 }}>
+          <Text style={s.inlineLink} onPress={() => navigation.navigate('Invoice', { order })}>🧾 View invoice</Text>
+          {order.branch?.mapsUrl ? <Text style={s.inlineLink} onPress={() => Linking.openURL(order.branch.mapsUrl)}>🧭 Branch location</Text> : null}
+        </View>
         <Text style={[s.cardMeta, { marginTop: 4 }]}>{deliveryText(order)}</Text>
         {cancelled ? (
           <View style={s.cancelBox}><Text style={{ color: colors.red, fontWeight: '700' }}>This order was cancelled{order.cancelReason ? `: ${order.cancelReason}` : ''}</Text></View>
@@ -264,6 +268,13 @@ export function OrderDetailScreen({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
+  inlineLink: { color: colors.primary, fontWeight: '800', fontSize: font.sm },
+  invBrand: { fontSize: font.xl, fontWeight: '900', color: colors.primary },
+  invBranch: { fontSize: font.md, fontWeight: '800', color: colors.ink, marginTop: 2 },
+  invHead: { fontSize: font.xs, fontWeight: '800', color: colors.muted, textTransform: 'uppercase', marginBottom: 4 },
+  invText: { fontSize: font.md, color: colors.ink },
+  invRule: { height: 1, backgroundColor: colors.line, marginVertical: 8 },
+  invTotal: { fontSize: font.lg, fontWeight: '900', color: colors.ink },
   title: { fontSize: font.xxl, fontWeight: '900', color: colors.ink, paddingHorizontal: 16, paddingTop: 8 },
   group: { fontSize: font.sm, fontWeight: '800', color: colors.muted, textTransform: 'uppercase', letterSpacing: 1, marginTop: 6 },
   orderCard: { backgroundColor: '#fff', borderRadius: radius.lg, padding: 16, gap: 8, ...shadow, shadowOpacity: 0.05 },
@@ -294,3 +305,69 @@ const s = StyleSheet.create({
   orderNo: { fontSize: font.xl, fontWeight: '900', color: colors.primaryDark, letterSpacing: 1 },
   successLine: { fontSize: font.md, color: colors.ink },
 });
+
+/** Order invoice with the branch's details; can be shared (WhatsApp, email, …) as text. */
+export function InvoiceScreen({ route }) {
+  const o = route.params.order;
+  const b = o.branch || {};
+  const a = o.address || {};
+  const paid = o.paymentStatus === 'PAID';
+  const payText = paid
+    ? `Paid by ${o.paymentMethod === 'UPI' ? 'UPI' : 'cash'}`
+    : `To pay on delivery (${o.paymentPreference === 'UPI' ? 'UPI' : 'Cash'})`;
+  const branchLines = [b.name && `${b.name}${b.code ? ` (Branch ${b.code})` : ''}`, [b.address, b.area && !String(b.address || '').includes(b.area) ? b.area : null, b.city].filter(Boolean).join(', ') + (b.pincode ? ` – ${b.pincode}` : ''), b.phone && `Phone ${b.phone}`].filter(Boolean);
+  const share = () => {
+    const lines = [
+      `MPMart · Order invoice ${o.orderNo}`,
+      dateTime(o.createdAt),
+      ...branchLines,
+      '',
+      ...o.items.map((i) => `${i.quantity} × ${i.name}${i.unit ? ` (${i.unit})` : ''} = ${inr(i.lineTotal)}`),
+      '',
+      `Items total: ${inr(o.subtotal)}`,
+      `Delivery: ${o.deliveryCharge ? inr(o.deliveryCharge) : 'FREE'}`,
+      `Total: ${inr(o.total)}`,
+      payText,
+      '',
+      `Deliver to: ${o.contactName}, ${[a.line1, a.line2, a.city].filter(Boolean).join(', ')} – ${a.pincode}`,
+    ];
+    Share.share({ title: `Invoice ${o.orderNo}`, message: lines.join('\n') }).catch(() => {});
+  };
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }}>
+      <View style={s.panel}>
+        <Text style={s.invBrand}>MPMart</Text>
+        {branchLines.map((l, i) => <Text key={i} style={i ? s.cardMeta : s.invBranch}>{l}</Text>)}
+        <View style={[s.rowBetween, { marginTop: 12 }]}>
+          <View>
+            <Text style={s.muted}>Order invoice</Text>
+            <Text style={s.cardNo} selectable>{o.orderNo}</Text>
+          </View>
+          <Text style={s.muted}>{dateTime(o.createdAt)}</Text>
+        </View>
+      </View>
+      <View style={s.panel}>
+        <Text style={s.invHead}>Deliver to</Text>
+        <Text style={s.invText}>{o.contactName} · {o.contactMobile}</Text>
+        <Text style={s.cardMeta}>{[a.line1, a.line2, a.landmark && `Near ${a.landmark}`].filter(Boolean).join(', ')}</Text>
+        <Text style={s.cardMeta}>{a.city}, {a.state} – {a.pincode}</Text>
+        <Text style={[s.cardMeta, { marginTop: 6 }]}>{deliveryText(o)}</Text>
+      </View>
+      <View style={s.panel}>
+        {o.items.map((i) => (
+          <View key={i.id} style={[s.rowBetween, { paddingVertical: 6 }]}>
+            <Text style={[s.invText, { flex: 1 }]}>{i.quantity} × {i.name}{i.unit ? <Text style={s.muted}> · {i.unit}</Text> : null}</Text>
+            <Text style={s.invText}>{inr(i.lineTotal)}</Text>
+          </View>
+        ))}
+        <View style={s.invRule} />
+        <View style={s.rowBetween}><Text style={s.cardMeta}>Items total</Text><Text style={s.invText}>{inr(o.subtotal)}</Text></View>
+        {o.savings ? <View style={s.rowBetween}><Text style={s.cardMeta}>You saved</Text><Text style={[s.invText, { color: colors.primaryDark }]}>{inr(o.savings)}</Text></View> : null}
+        <View style={s.rowBetween}><Text style={s.cardMeta}>Delivery</Text><Text style={s.invText}>{o.deliveryCharge ? inr(o.deliveryCharge) : 'FREE'}</Text></View>
+        <View style={[s.rowBetween, { marginTop: 6 }]}><Text style={s.invTotal}>Total</Text><Text style={s.invTotal}>{inr(o.total)}</Text></View>
+        <Text style={[s.cardMeta, { marginTop: 8, color: paid ? colors.primaryDark : colors.amber, fontWeight: '800' }]}>{paid ? '✅ ' : '💵 '}{payText}</Text>
+      </View>
+      <Button title="Share invoice" icon="📤" variant="secondary" onPress={share} />
+    </ScrollView>
+  );
+}

@@ -186,6 +186,56 @@ const ok = (msg) => console.log('  ✔', msg);
   const allDash = await call('GET', '/admin/dashboard', null, a);
   if (rep.byBranch.length < 2 || allDash.byBranch.length < 2) throw new Error('consolidated branch figures missing');
   ok(`branch created (${nb.counts.products} products copied) and removed; consolidated reports for ${rep.byBranch.length} branches`);
+  // Branch management: unique ID, Google Maps link, Active / Temporarily closed / Inactive.
+  const nb2 = (await call('POST', '/admin/branches', { name: 'Smoke Status Branch', address: '2 Test Rd', city: 'Chennai', pincode: '600002',
+    mapsUrl: 'https://www.google.com/maps/place/Test/@13.0500,80.2500,17z' }, a)).branch;
+  if (!/^BR\d{3}$/.test(nb2.code) || nb2.lat !== 13.05 || nb2.lng !== 80.25 || nb2.status !== 'ACTIVE') throw new Error('branch ID / map link coordinates not set: ' + JSON.stringify([nb2.code, nb2.lat, nb2.lng]));
+  const bRow = (await call('GET', `/admin/branches/${B}`, null, a)).branch;
+  let dupRefused = false;
+  try { await call('PUT', `/admin/branches/${nb2.id}`, { code: bRow.code }, a); } catch (e) { dupRefused = /409/.test(e.message); }
+  if (!dupRefused) throw new Error('duplicate branch ID accepted');
+  ok(`new branch gets ID ${nb2.code}, coordinates from its Google Maps link; duplicate IDs refused`);
+
+  // Manager marks their branch temporarily closed: visible, not suggested, no delivery, no orders.
+  await call('PUT', `/admin/branches/${B}`, { status: 'TEMP_CLOSED', statusNote: 'Stock-taking today' }, m);
+  const pub = await call('GET', `/branches?lat=${bRow.lat}&lng=${bRow.lng}`);
+  const pubB = pub.branches.find((x) => x.id === B);
+  if (!pubB || pubB.orderable || pubB.statusNote !== 'Stock-taking today' || pub.recommendedId === B) throw new Error('temporarily closed branch shown/suggested wrongly');
+  const closedOpts = await call('GET', '/delivery/options', null, t, hB);
+  if (closedOpts.immediate.available || closedOpts.regular.enabled) throw new Error('closed branch still offers delivery');
+  let closedRefused = false;
+  try { await call('POST', '/orders', { items: [{ productId: pid, quantity: 1 }], deliveryType: 'IMMEDIATE' }, t, hB); } catch (e) { closedRefused = /409/.test(e.message) && /temporarily closed/.test(e.message); }
+  if (!closedRefused) throw new Error('order accepted at a temporarily closed branch');
+  if (!(await refused(() => call('PUT', `/admin/branches/${B}`, { status: 'INACTIVE' }, m)))) throw new Error('manager made the branch inactive');
+  await call('PUT', `/admin/branches/${B}`, { status: 'ACTIVE' }, m);
+  ok('temporarily closed: listed with its message, not suggested, no delivery or orders; manager can reopen but not deactivate');
+
+  // Inactive: hidden from customers, order history and reports kept.
+  await call('PUT', `/admin/branches/${B}`, { status: 'INACTIVE' }, a);
+  const pub2 = await call('GET', '/branches');
+  let hidden404 = false;
+  try { await call('GET', `/branches/${B}`); } catch (e) { hidden404 = /404/.test(e.message); }
+  const histOrder = (await call('GET', '/orders', null, t)).orders.find((o) => o.id === bOrder.id);
+  const brRep = await call('GET', '/admin/reports/branches', null, a);
+  const repB = brRep.branches.find((x) => x.branchId === B);
+  if (pub2.branches.some((x) => x.id === B) || !hidden404) throw new Error('inactive branch still shown to customers');
+  if (!histOrder || histOrder.branchName !== bRow.name) throw new Error('order history lost the inactive branch');
+  if (!repB || repB.status !== 'INACTIVE' || repB.orders < 1) throw new Error('inactive branch missing from reports');
+  await call('PUT', `/admin/branches/${B}`, { status: 'ACTIVE' }, a);
+  ok('inactive: hidden from customers, order history and reports kept');
+
+  // Branch report totals, CSV and invoice details.
+  const sumOrders = brRep.branches.reduce((n, r) => n + r.orders, 0);
+  if (brRep.total.orders !== sumOrders || !('cashCollected' in brRep.total) || !('avgDeliveryMinutes' in brRep.total)) throw new Error('branch report totals wrong');
+  const csv = await (await fetch(BASE + '/admin/reports/branches?format=csv', { headers: { Authorization: `Bearer ${a}` } })).text();
+  if (!/All branches/.test(csv) || !/branchCode/.test(csv)) throw new Error('branch report CSV missing');
+  const mRep = await call('GET', '/admin/reports/branches', null, m);
+  if (mRep.branches.length !== 1 || mRep.branches[0].branchId !== B) throw new Error('manager report not limited to the branch');
+  const invOrder = (await call('GET', `/orders/${bOrder.id}`, null, t)).order;
+  if (!invOrder.branch?.code || !invOrder.branch?.mapsUrl) throw new Error('order lacks branch details for the invoice');
+  await call('DELETE', `/admin/branches/${nb2.id}`, null, a);
+  ok(`branch report: ${brRep.branches.length} branches, totals match, CSV; managers see their branch; invoices carry branch ID and map link`);
+
   await call('DELETE', `/admin/staff/${staff.id}`, null, a);
   await call('DELETE', `/admin/products/${only.id}`, null, a);
   await call('POST', `/orders/${bOrder.id}/cancel`, { reason: 'smoke' }, t);

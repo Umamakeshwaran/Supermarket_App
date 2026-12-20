@@ -9,13 +9,43 @@ MPMart runs three branches (Anna Nagar, Velachery, Guduvanchery to start with). 
 - **Super Admin** sees every branch. Use the **branch selector at the top** of the dashboard (or the branch chips in the app) to look at *All branches* together or one branch. Only the Super Admin can add or edit products, categories, offers, delivery slots, settings, branches and staff.
 - **Branch manager** sees only their own branch: its orders, deliveries, stock, customers and reports. They can update order status and payments, change stock, change a product's price or availability *at their branch*, and set their branch's phone, hours and delivery switches.
 
-**Branches page** (sidebar → Branches): add, edit or switch off a branch. For each branch set the name, address, PIN code, map location (tap *Use this device's location* while standing in the shop), phone, opening hours, delivery PIN codes (leave empty to deliver anywhere) and suggested radius, and whether Immediate and Regular delivery are offered. A new branch can copy another branch's range with stock 0. A branch that already has orders is switched off instead of deleted.
+**Branches page** (sidebar → Branches): add and edit branches at any time; no app update is needed. For each branch set:
+- **Name** and **Branch ID** (e.g. BR004; left empty, the next free ID is given). The ID appears in reports, the CSV export and invoices.
+- **Address**: street, area/locality, city, state, PIN code.
+- **Google Maps link**: in Google Maps open the shop → *Share* → *Copy link* and paste it. Customers get it as *Directions*. A full link (with `@13.08,80.21` in it) fills in the latitude and longitude, and a map preview appears so you can check the pin. Short `maps.app.goo.gl` links don't contain coordinates: then type them, or tap *Use this device's location* while standing in the shop.
+- **Phone**, **opening and closing hours**.
+- **Delivery area**: the PIN codes it delivers to (empty = any) and the radius within which it is suggested first.
+- **Delivery options**: Immediate (and its delivery time) and Regular (date and slot).
+- **Status**:
+  - *Active*: customers can pick it and order.
+  - *Temporarily closed*: customers still see it, with your message (e.g. "Closed for Pongal, open 17 Jan"), but cannot order, and it is not suggested. Branch managers can set and clear this for their own branch.
+  - *Inactive*: hidden from customers. Its orders, invoices and reports are kept. Only the Super Admin can do this.
+
+**Adding a branch** (future expansion):
+1. Branches → *Add branch*; choose which products it starts with (another branch's list and prices, or every product). Stock starts at 0.
+2. Products / Inventory → pick the new branch at the top → set its prices and stock.
+3. Staff → create its branch manager.
+4. Set it *Active*. It appears in the customer app straight away: nearest-branch suggestions, branch list and map.
+
+At least one branch always stays open for orders. *Remove* deletes a branch with no orders. A branch with orders is made Inactive instead.
 
 **Staff page** (Super Admin): create logins for branch managers (role *Branch manager* + their branch) or other Super Admins. At least one Super Admin always stays.
 
 **Products**: the product form has a **Branch location, price and stock** table. Tick *Sold at* for each branch that sells it and enter that branch's price, MRP, stock and low-stock alert level. Use the branch filter at the top to see one branch's prices and stock.
 
 **Customers** choose their branch in the app: it is suggested from their location (or their delivery PIN code if location is off), and they can change it on the Home screen. Every order belongs to the branch it was placed at, and new-order alerts name the branch. Managers get alerts only for their branch.
+
+## Invoices and branch reports
+
+- **Invoice**: open any order → *🖨 Print invoice*. It shows the branch name, ID, address and phone, the customer and delivery address, the items, the total and the payment (cash or UPI on delivery, paid or due). Use the browser's *Save as PDF* to send it. Customers see the same invoice in the app (*Order details → View invoice*) and can share it.
+- **Reports → 🏬 Branches**: for any date range, one column per branch plus *All branches*:
+  - Sales: gross and delivered sales, average order, delivery charges.
+  - Orders: placed, delivered, cancelled, open.
+  - Deliveries: immediate vs scheduled, out for delivery now, average time from order to delivery.
+  - Payments: cash collected, UPI collected, payment due.
+  - Inventory now: products, low stock, out of stock, stock value.
+
+  *Export CSV* downloads the same table. Branch managers see only their branch.
 
 ## Admin in the MPMart app (phone)
 

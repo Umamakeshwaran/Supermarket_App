@@ -337,6 +337,8 @@ Take them on a real device or emulator running a **production-like build with re
 
 **Location permission (needed for branches).** The app asks once, while in use only, with this text (set in `mobile/app.json` → `expo-location`): *"MPMart uses your location to find the nearest branch and show its products, prices and delivery options."* Background location is blocked. Apple reviewers check that the app still works when location is refused: it does, the branch is then suggested from the delivery PIN code and can be picked by hand. In Google Play Console there is no extra location declaration because background location is not used.
 
+**Branch map.** The branch picker's Map tab draws OpenStreetMap tiles (no API key, nothing about the customer is sent beyond the map area being viewed). OpenStreetMap's free tile server is meant for light use; if the app gets heavy traffic, switch the tile URL in `mobile/src/components/BranchMap.js` to a paid provider (e.g. MapTiler, Stadia or Google Maps tiles) and keep the attribution.
+
 ### 8.4 Notes for reviewers (both stores)
 ```
 Demo customer account (production server):

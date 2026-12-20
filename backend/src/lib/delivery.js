@@ -23,6 +23,9 @@ function immediateAvailability(settings = getSettings(), now = new Date(), branc
   if (settings.immediate_enabled !== 'true') {
     return { available: false, reason: 'Immediate delivery is currently paused' };
   }
+  if (branch && branch.status === 'TEMP_CLOSED') {
+    return { available: false, reason: `${branch.name} is temporarily closed${branch.status_note ? `: ${branch.status_note}` : ''}` };
+  }
   if (branch && !branch.immediate_enabled) {
     return { available: false, reason: `${branch.name} does not offer immediate delivery right now` };
   }
@@ -58,7 +61,7 @@ function regularSchedule(settings = getSettings(), now = new Date(), branch = nu
       GROUP BY delivery_date, slot_id`,
     today, lastDate, ...ACTIVE_ORDER_STATUSES, ...(branch ? [branch.id] : [])
   );
-  const regularOff = branch && !branch.regular_enabled;
+  const regularOff = branch && (!branch.regular_enabled || branch.status === 'TEMP_CLOSED');
   const bookedMap = new Map(booked.map((b) => [`${b.delivery_date}|${b.slot_id}`, b.n]));
 
   const days = [];
@@ -81,7 +84,7 @@ function regularSchedule(settings = getSettings(), now = new Date(), branch = nu
     days.push({
       date,
       closed: isClosed,
-      closedReason: regularOff ? `${branch.name} is not taking scheduled orders` : closed.get(date) || null,
+      closedReason: regularOff ? (branch.status === 'TEMP_CLOSED' ? `${branch.name} is temporarily closed` : `${branch.name} is not taking scheduled orders`) : closed.get(date) || null,
       slots: daySlots,
       available: daySlots.some((s) => s.available),
     });

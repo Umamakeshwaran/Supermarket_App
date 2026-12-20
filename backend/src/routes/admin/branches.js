@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const { q } = require('../../db');
 const { parse, z, HttpError } = require('../../lib/http');
 const { invalidate } = require('../../lib/cache');
-const { allBranches, getBranch, branchOut, isSuper, assertBranchAccess, requireSuper } = require('../../lib/branches');
+const { allBranches, getBranch, branchOut, isSuper, assertBranchAccess, requireSuper, coordsFromMapsUrl } = require('../../lib/branches');
 
 const router = express.Router();
 
@@ -15,6 +15,7 @@ const pincodes = z
   .transform((v) => (Array.isArray(v) ? v : v.split(',')).map((s) => s.trim()).filter(Boolean))
   .refine((l) => l.every((p) => /^\d{6}$/.test(p)), 'PIN codes must be 6 digits, separated by commas');
 const branchSchema = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,16}$/, 'Branch ID: 2-16 letters, numbers or dashes').optional().nullable().or(z.literal('')),
   name: z.string().trim().min(2, 'Branch name is required').max(80),
   address: z.string().trim().min(3, 'Address is required').max(250),
   area: z.string().trim().max(80).optional().nullable(),
@@ -31,11 +32,16 @@ const branchSchema = z.object({
   immediateEnabled: z.boolean().default(true),
   immediateEtaMinutes: z.coerce.number().int().min(5).max(600).default(45),
   regularEnabled: z.boolean().default(true),
-  isActive: z.boolean().default(true),
+  isActive: z.boolean().optional(),
+  status: z.enum(['ACTIVE', 'TEMP_CLOSED', 'INACTIVE']).optional(),
+  statusNote: z.string().trim().max(160).optional().nullable(),
+  mapsUrl: z.string().trim().max(600).optional().nullable().or(z.literal(''))
+    .refine((v) => !v || /^https?:\/\//i.test(v), 'Paste the full Google Maps link (starting with https://)'),
   sortOrder: z.coerce.number().int().default(0),
 });
 // What a branch manager may change about their own branch.
-const MANAGER_FIELDS = ['phone', 'openTime', 'closeTime', 'immediateEnabled', 'immediateEtaMinutes', 'regularEnabled'];
+// A manager can also mark their branch Temporarily closed (and open it again), but not make it Inactive.
+const MANAGER_FIELDS = ['phone', 'openTime', 'closeTime', 'immediateEnabled', 'immediateEtaMinutes', 'regularEnabled', 'status', 'statusNote'];
 
 function branchWithCounts(b) {
   const c = q.get(
@@ -45,16 +51,29 @@ function branchWithCounts(b) {
             (SELECT COUNT(*) FROM orders WHERE branch_id = ?) AS orders`,
     b.id, b.id, b.id, b.id
   );
-  return { ...branchOut(b), counts: c };
+  return { ...branchOut(b), savedMapsUrl: b.maps_url || '', counts: c };
 }
 
 function saveBranch(id, d) {
+  // Status wins over the older isActive switch; isActive alone (older clients) maps to Active/Inactive.
+  const status = d.status || (d.isActive === false ? 'INACTIVE' : 'ACTIVE');
+  // Coordinates from a pasted Google Maps link when they were left empty.
+  if ((d.lat === null || d.lat === undefined || d.lng === null || d.lng === undefined) && d.mapsUrl) {
+    const c = coordsFromMapsUrl(d.mapsUrl);
+    if (c) Object.assign(d, c);
+  }
+  const code = d.code ? String(d.code).toUpperCase() : null;
+  if (code) {
+    const taken = q.get('SELECT name FROM branches WHERE lower(code) = lower(?) AND id != ?', code, id || 0);
+    if (taken) throw new HttpError(409, `Branch ID ${code} is already used by ${taken.name}`);
+  }
   const cols = {
+    code, status, status_note: status === 'ACTIVE' ? null : d.statusNote || null, maps_url: d.mapsUrl || null,
     name: d.name, address: d.address, area: d.area ?? null, city: d.city, state: d.state, pincode: d.pincode,
     phone: d.phone ?? null, lat: d.lat ?? null, lng: d.lng ?? null, open_time: d.openTime, close_time: d.closeTime,
     delivery_pincodes: d.deliveryPincodes.join(','), delivery_radius_km: d.deliveryRadiusKm,
     immediate_enabled: d.immediateEnabled ? 1 : 0, immediate_eta_minutes: d.immediateEtaMinutes,
-    regular_enabled: d.regularEnabled ? 1 : 0, is_active: d.isActive ? 1 : 0, sort_order: d.sortOrder,
+    regular_enabled: d.regularEnabled ? 1 : 0, is_active: status === 'INACTIVE' ? 0 : 1, sort_order: d.sortOrder,
   };
   if (d.openTime >= d.closeTime) throw new HttpError(400, 'Closing time must be after opening time');
   const dupe = q.get('SELECT id FROM branches WHERE lower(name) = lower(?) AND id != ?', d.name, id || 0);
@@ -62,9 +81,17 @@ function saveBranch(id, d) {
   const keys = Object.keys(cols);
   if (id) {
     q.run(`UPDATE branches SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(cols), id);
+    if (!code) q.run("UPDATE branches SET code = 'BR' || printf('%03d', id) WHERE id = ?", id);
     return id;
   }
-  return Number(q.run(`INSERT INTO branches (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid);
+  const newId = Number(q.run(`INSERT INTO branches (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid);
+  // A new branch without an ID gets the next free BRnnn.
+  if (!code) {
+    let n = newId;
+    while (q.get('SELECT 1 FROM branches WHERE lower(code) = lower(?)', `BR${String(n).padStart(3, '0')}`)) n += 1;
+    q.run('UPDATE branches SET code = ? WHERE id = ?', `BR${String(n).padStart(3, '0')}`, newId);
+  }
+  return newId;
 }
 
 // Managers only ever get their own branch back.
@@ -112,11 +139,22 @@ router.put('/branches/:id', (req, res) => {
   const b = getBranch(req.params.id);
   if (!b) throw new HttpError(404, 'Branch not found');
   assertBranchAccess(req, b.id);
-  const current = branchOut(b);
-  let incoming = req.body || {};
+  // The saved map link only (branchOut fills in a generated one for display).
+  const current = { ...branchOut(b), mapsUrl: b.maps_url || '' };
+  let incoming = { ...(req.body || {}) };
+  // Older dashboards send only the on/off switch.
+  if (incoming.isActive !== undefined && !incoming.status) {
+    incoming.status = incoming.isActive ? (current.status === 'INACTIVE' ? 'ACTIVE' : current.status) : 'INACTIVE';
+  }
   if (!isSuper(req.admin)) {
     // A manager may only change hours, phone and delivery switches; everything else stays as it is.
     incoming = Object.fromEntries(Object.entries(incoming).filter(([k]) => MANAGER_FIELDS.includes(k)));
+    if (incoming.status === 'INACTIVE') throw new HttpError(403, 'Only the Super Admin can make a branch inactive');
+  }
+  const next = incoming.status || current.status;
+  if (next !== 'ACTIVE' && current.status === 'ACTIVE') {
+    const othersOpen = allBranches().filter((x) => x.id !== b.id && x.is_active && x.status !== 'TEMP_CLOSED').length;
+    if (!othersOpen) throw new HttpError(400, 'At least one branch must stay open for orders');
   }
   const body = parse(branchSchema, { ...current, ...incoming });
   saveBranch(b.id, body);
@@ -128,14 +166,14 @@ router.put('/branches/:id', (req, res) => {
 router.delete('/branches/:id', requireSuper, (req, res) => {
   const b = getBranch(req.params.id);
   if (!b) throw new HttpError(404, 'Branch not found');
-  if (allBranches().filter((x) => x.is_active && x.id !== b.id).length === 0) {
+  if (allBranches().filter((x) => x.is_active && x.status !== 'TEMP_CLOSED' && x.id !== b.id).length === 0) {
     throw new HttpError(400, 'At least one branch must stay open for orders');
   }
   const used = q.get('SELECT COUNT(*) AS n FROM orders WHERE branch_id = ?', b.id).n;
   if (used) {
-    q.run('UPDATE branches SET is_active = 0 WHERE id = ?', b.id);
+    q.run("UPDATE branches SET is_active = 0, status = 'INACTIVE' WHERE id = ?", b.id);
     invalidate('branches', 'catalog');
-    return res.json({ archived: true, message: `${b.name} has ${used} orders, so it was switched off instead of deleted.` });
+    return res.json({ archived: true, message: `${b.name} has ${used} orders, so it was made Inactive instead of deleted. Its order history is kept.` });
   }
   const db = require('../../db');
   db.tx(() => {

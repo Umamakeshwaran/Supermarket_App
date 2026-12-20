@@ -13,8 +13,43 @@ function getBranch(id) {
   return allBranches().find((b) => b.id === Number(id)) || null;
 }
 
+/** Branches customers can see: Active and Temporarily closed (Inactive ones are hidden). */
 function activeBranches() {
   return allBranches().filter((b) => b.is_active);
+}
+
+/** Can customers place orders at this branch right now? (Active, not temporarily closed.) */
+const isOrderable = (b) => !!b && !!b.is_active && b.status !== 'TEMP_CLOSED';
+
+const STATUS_LABEL = { ACTIVE: 'Active', TEMP_CLOSED: 'Temporarily closed', INACTIVE: 'Inactive' };
+
+/** Link that opens the branch in Google Maps: the saved link, else one built from its coordinates. */
+function mapsLink(b) {
+  if (b.maps_url) return b.maps_url;
+  if (b.lat !== null && b.lat !== undefined && b.lng !== null && b.lng !== undefined) {
+    return `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([b.name, b.address, b.city, b.pincode].filter(Boolean).join(', '))}`;
+}
+
+/**
+ * Coordinates from a pasted Google Maps link, when the link contains them:
+ * .../@13.0850,80.2101,17z  ·  ?q=13.085,80.21  ·  ?query=13.085,80.21  ·  !3d13.085!4d80.2101  ·  ll=13.08,80.21
+ * Short links (maps.app.goo.gl/...) do not contain coordinates; the admin then enters them by hand.
+ */
+function coordsFromMapsUrl(url) {
+  if (!url) return null;
+  const s = decodeURIComponent(String(url));
+  const pats = [/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/, /[?&](?:q|query|ll|destination|center)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/];
+  for (const re of pats) {
+    const m = s.match(re);
+    if (m) {
+      const lat = Number(m[1]);
+      const lng = Number(m[2]);
+      if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+    }
+  }
+  return null;
 }
 
 const pincodeList = (b) => (b.delivery_pincodes || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -47,6 +82,7 @@ function branchOut(b, ctx = {}) {
   const distance = distanceKm(ctx.lat, ctx.lng, b.lat, b.lng);
   return {
     id: b.id,
+    code: b.code,
     name: b.name,
     address: b.address,
     area: b.area,
@@ -65,6 +101,11 @@ function branchOut(b, ctx = {}) {
     immediateEtaMinutes: b.immediate_eta_minutes,
     regularEnabled: !!b.regular_enabled,
     isActive: !!b.is_active,
+    status: b.status || (b.is_active ? 'ACTIVE' : 'INACTIVE'),
+    statusLabel: STATUS_LABEL[b.status] || (b.is_active ? 'Active' : 'Inactive'),
+    statusNote: b.status_note || null,
+    orderable: isOrderable(b),
+    mapsUrl: mapsLink(b),
     sortOrder: b.sort_order,
     distanceKm: distance,
     withinRadius: distance === null ? null : distance <= b.delivery_radius_km,
@@ -79,8 +120,10 @@ function branchOut(b, ctx = {}) {
  * 3. otherwise the first branch that delivers to their PIN code (or the first branch).
  */
 function recommend({ lat, lng, pincode } = {}) {
-  const list = activeBranches().map((b) => branchOut(b, { lat, lng, pincode }));
-  if (!list.length) return { branches: [], recommendedId: null, reason: null };
+  const all = activeBranches().map((b) => branchOut(b, { lat, lng, pincode }));
+  if (!all.length) return { branches: [], recommendedId: null, reason: null };
+  // Suggest only branches taking orders (temporarily closed ones are still listed, but not suggested).
+  const list = all.some((b) => b.orderable) ? all.filter((b) => b.orderable) : all;
   const byDistance = (a, b) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9);
   const listed = pincode ? list.filter((b) => b.deliveryPincodes.includes(String(pincode))).sort(byDistance) : [];
   let pick = listed[0];
@@ -106,7 +149,7 @@ function recommend({ lat, lng, pincode } = {}) {
     pick = list.find((b) => b.servesPincode !== false) || list[0];
     reason = 'default';
   }
-  const sorted = list.some((b) => b.distanceKm !== null) ? [...list].sort(byDistance) : list;
+  const sorted = all.some((b) => b.distanceKm !== null) ? [...all].sort(byDistance) : all;
   return { branches: sorted, recommendedId: pick.id, reason };
 }
 
@@ -147,6 +190,6 @@ function requireSuper(req, res, next) {
 }
 
 module.exports = {
-  allBranches, activeBranches, getBranch, branchOut, recommend, requestBranch, distanceKm, isOpenNow,
+  allBranches, activeBranches, getBranch, branchOut, isOrderable, mapsLink, coordsFromMapsUrl, STATUS_LABEL, recommend, requestBranch, distanceKm, isOpenNow,
   servesPincode, pincodeList, isSuper, adminBranch, assertBranchAccess, requireSuper,
 };

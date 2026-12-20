@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { api, setApiBranch } from '../api';
@@ -170,6 +170,47 @@ export function BranchProvider({ children }) {
       }
     })();
   }, [loaded, ready, user?.id, user?.branchId, admin]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Keep the selected branch's details current (hours, status, closed message) when the app opens or
+   * comes back to the front. If the branch was made Inactive (hidden), move the customer to the
+   * suggested branch and tell them.
+   */
+  const refreshing = useRef(false);
+  const refreshBranch = useCallback(async () => {
+    if (!branch || admin || refreshing.current) return;
+    refreshing.current = true;
+    try {
+      const q = coords ? `?lat=${coords.lat}&lng=${coords.lng}` : '';
+      const { branch: b } = await api(`/branches/${branch.id}${q}`);
+      const changed = b.status !== branch.status || b.orderable !== branch.orderable;
+      setBranchState(b);
+      AsyncStorage.setItem(KEY, JSON.stringify(b)).catch(() => {});
+      if (changed) setVersion((v) => v + 1);
+    } catch (e) {
+      if (e.status === 404 || e.status === 409) {
+        const old = branch.name;
+        const r = await findBranches({ coords, pincode: user?.address?.pincode }).catch(() => null);
+        const next = r?.branches.find((x) => x.id === r.recommendedId);
+        if (next) {
+          setApiBranch(null); // stop asking for the closed branch while switching
+          await chooseBranch(next).catch(() => apply(next));
+          Alert.alert(`${old} is no longer available`, `You are now shopping from ${next.name}. You can pick another branch from the Home screen.`);
+        }
+      }
+    } finally {
+      refreshing.current = false;
+    }
+  }, [branch, admin, coords, user, chooseBranch, apply]);
+
+  const refreshRef = useRef(refreshBranch);
+  refreshRef.current = refreshBranch;
+  useEffect(() => {
+    if (!loaded || !ready) return undefined;
+    refreshRef.current();
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refreshRef.current(); });
+    return () => sub.remove();
+  }, [loaded, ready, branch?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Signing out forgets the branch on this phone.
   useEffect(() => {

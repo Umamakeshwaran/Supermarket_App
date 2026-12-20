@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api, inr, dt, dateLabel, optimistic, STATUS } from '../api';
 import { useApi, Loader, ErrorBox, StatusBadge, PayBadge, PageHead, Modal, Field, Thumb, Empty } from '../components/ui';
 import { useApp } from '../App';
+import { printInvoice } from '../invoice';
 
 const TABS = ['', 'PENDING', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
 
@@ -59,6 +60,11 @@ export function OrderDetail({ id, onClose, onChanged }) {
         </span>
         {o.branch && <span className="branch-tag">🏬 {o.branch.name}</span>}
         <span className="muted">Placed {dt(o.createdAt)}</span>
+        <button className="btn ghost sm" style={{ marginLeft: 'auto' }}
+          onClick={async () => {
+            const store = await api('/store').catch(() => ({}));
+            if (!printInvoice(o, store)) toast('Allow pop-ups for this site to print the invoice', 'danger');
+          }}>🖨 Print invoice</button>
       </div>
 
       <div className="grid-2 tight">
@@ -76,7 +82,8 @@ export function OrderDetail({ id, onClose, onChanged }) {
           {o.branch && (
             <>
               <h4>Delivering branch</h4>
-              <p className="small">{o.branch.name}<br />{o.branch.address}, {o.branch.city} – {o.branch.pincode}{o.branch.phone && <><br />📞 {o.branch.phone}</>}</p>
+              <p className="small">{o.branch.name}{o.branch.code && <span className="muted"> · {o.branch.code}</span>}<br />{o.branch.address}{o.branch.area && !o.branch.address.includes(o.branch.area) ? `, ${o.branch.area}` : ''}, {o.branch.city} – {o.branch.pincode}{o.branch.phone && <><br />📞 {o.branch.phone}</>}
+                {o.branch.mapsUrl && <><br /><a className="link" href={o.branch.mapsUrl} target="_blank" rel="noreferrer">📍 Branch on Google Maps ↗</a></>}</p>
             </>
           )}
         </div>

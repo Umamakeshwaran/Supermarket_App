@@ -183,4 +183,105 @@ router.get('/reports/inventory', (req, res) => {
   res.json({ branchId, summary, byBranch, products });
 });
 
+/**
+ * Branch report: one row per branch (and a total row) for a date range, covering sales, orders,
+ * deliveries, payments and inventory. A manager gets their own branch only.
+ * Query: from, to (YYYY-MM-DD, default last 30 days), branch, format=csv.
+ */
+router.get('/reports/branches', (req, res) => {
+  const today = istDate();
+  const from = isYmd(req.query.from) ? req.query.from : addDays(today, -29);
+  const to = isYmd(req.query.to) ? req.query.to : today;
+  const [fromUtc, toUtc] = istRangeUtc(from, to);
+  const branchId = adminBranch(req);
+  const branches = branchId ? allBranches().filter((x) => x.id === branchId) : allBranches();
+
+  const orderRows = q.all(
+    `SELECT o.branch_id,
+            COUNT(*) AS orders,
+            SUM(o.status = 'DELIVERED') AS delivered,
+            SUM(o.status = 'CANCELLED') AS cancelled,
+            SUM(o.status IN ('PENDING','CONFIRMED','PREPARING','OUT_FOR_DELIVERY')) AS open_orders,
+            SUM(o.status = 'OUT_FOR_DELIVERY') AS out_for_delivery,
+            SUM(o.delivery_type = 'IMMEDIATE' AND o.status != 'CANCELLED') AS immediate_orders,
+            SUM(o.delivery_type = 'REGULAR' AND o.status != 'CANCELLED') AS regular_orders,
+            SUM(CASE WHEN o.status != 'CANCELLED' THEN o.total ELSE 0 END) AS gross_sales,
+            SUM(CASE WHEN o.status = 'DELIVERED' THEN o.total ELSE 0 END) AS delivered_sales,
+            SUM(CASE WHEN o.payment_status = 'PAID' AND o.payment_method = 'COD' THEN o.total ELSE 0 END) AS cash_collected,
+            SUM(CASE WHEN o.payment_status = 'PAID' AND o.payment_method = 'UPI' THEN o.total ELSE 0 END) AS upi_collected,
+            SUM(CASE WHEN o.status = 'DELIVERED' AND o.payment_status != 'PAID' THEN o.total ELSE 0 END) AS payment_due,
+            SUM(CASE WHEN o.status != 'CANCELLED' THEN o.delivery_charge ELSE 0 END) AS delivery_charges
+       FROM orders o WHERE o.created_at >= ? AND o.created_at < ? GROUP BY o.branch_id`,
+    fromUtc, toUtc
+  );
+  // Average minutes from order placed to delivered, per branch.
+  const speed = q.all(
+    `SELECT o.branch_id, ROUND(AVG((julianday(h.created_at) - julianday(o.created_at)) * 1440)) AS avg_delivery_minutes
+       FROM orders o JOIN order_status_history h ON h.order_id = o.id AND h.status = 'DELIVERED'
+      WHERE o.created_at >= ? AND o.created_at < ? GROUP BY o.branch_id`,
+    fromUtc, toUtc
+  );
+  const stock = q.all(
+    `SELECT bp.branch_id, COUNT(*) AS products,
+            SUM(bp.stock > 0 AND bp.stock <= bp.low_stock_threshold) AS low_stock,
+            SUM(bp.stock <= 0) AS out_of_stock,
+            SUM(bp.stock) AS units_in_stock,
+            ROUND(SUM(bp.stock * bp.price), 2) AS stock_value
+       FROM branch_products bp JOIN products p ON p.id = bp.product_id
+      WHERE bp.is_available = 1 AND p.is_active = 1 GROUP BY bp.branch_id`
+  );
+  const by = (rows) => new Map(rows.map((r) => [r.branch_id, r]));
+  const O = by(orderRows);
+  const S = by(speed);
+  const I = by(stock);
+  const num = (v) => Number(v || 0);
+  const rows = branches.map((b) => {
+    const o = O.get(b.id) || {};
+    const i = I.get(b.id) || {};
+    const kept = num(o.orders) - num(o.cancelled);
+    return {
+      branchId: b.id,
+      branchCode: b.code,
+      branchName: b.name,
+      status: b.status || (b.is_active ? 'ACTIVE' : 'INACTIVE'),
+      orders: num(o.orders),
+      delivered: num(o.delivered),
+      cancelled: num(o.cancelled),
+      openOrders: num(o.open_orders),
+      outForDelivery: num(o.out_for_delivery),
+      immediateOrders: num(o.immediate_orders),
+      regularOrders: num(o.regular_orders),
+      avgDeliveryMinutes: S.get(b.id)?.avg_delivery_minutes ?? null,
+      grossSales: num(o.gross_sales),
+      deliveredSales: num(o.delivered_sales),
+      avgOrderValue: kept > 0 ? Math.round((num(o.gross_sales) / kept) * 100) / 100 : 0,
+      cashCollected: num(o.cash_collected),
+      upiCollected: num(o.upi_collected),
+      paymentDue: num(o.payment_due),
+      deliveryCharges: num(o.delivery_charges),
+      products: num(i.products),
+      lowStock: num(i.low_stock),
+      outOfStock: num(i.out_of_stock),
+      unitsInStock: num(i.units_in_stock),
+      stockValue: num(i.stock_value),
+    };
+  });
+  // Consolidated total across the branches shown.
+  const sum = (k) => Math.round(rows.reduce((t, r) => t + num(r[k]), 0) * 100) / 100;
+  const keys = ['orders', 'delivered', 'cancelled', 'openOrders', 'outForDelivery', 'immediateOrders', 'regularOrders', 'grossSales', 'deliveredSales',
+    'cashCollected', 'upiCollected', 'paymentDue', 'deliveryCharges', 'products', 'lowStock', 'outOfStock', 'unitsInStock', 'stockValue'];
+  const total = Object.fromEntries(keys.map((k) => [k, sum(k)]));
+  const kept = total.orders - total.cancelled;
+  total.avgOrderValue = kept > 0 ? Math.round((total.grossSales / kept) * 100) / 100 : 0;
+  const timed = rows.filter((r) => r.avgDeliveryMinutes !== null);
+  total.avgDeliveryMinutes = timed.length ? Math.round(timed.reduce((t, r) => t + r.avgDeliveryMinutes * r.delivered, 0) / Math.max(1, timed.reduce((t, r) => t + r.delivered, 0))) : null;
+
+  if (req.query.format === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="branch-report-${from}-to-${to}.csv"`);
+    return res.send(toCsv([...rows, { branchId: '', branchCode: 'ALL', branchName: 'All branches', status: '', ...total }]));
+  }
+  res.json({ from, to, branchId, branches: rows, total });
+});
+
 module.exports = router;

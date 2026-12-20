@@ -191,7 +191,7 @@ function Shell({ admin, onLogout }) {
                 <span>🏬</span>
                 <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch">
                   <option value="">All branches</option>
-                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.isActive ? '' : ' (closed)'}</option>)}
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.status === 'INACTIVE' ? ' (inactive)' : b.status === 'TEMP_CLOSED' ? ' (temporarily closed)' : ''}</option>)}
                 </select>
               </label>
             ) : (

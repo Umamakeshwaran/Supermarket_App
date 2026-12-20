@@ -3,6 +3,8 @@
 Base URL: `https://<your-api>/api`. JSON in, JSON out. Errors return `{ "error": "message" }` with a 4xx/5xx status.
 Auth: `Authorization: Bearer <token>` (JWT). Customer tokens come from `/auth/*`, admin tokens from `/admin/login`.
 
+**Branch fields.** `code` (branch ID), `status` (`ACTIVE`, `TEMP_CLOSED`, `INACTIVE`), `statusLabel`, `statusNote` (message for customers), `orderable` (Active), `mapsUrl` (the saved Google Maps link, or one built from the coordinates), plus address, `lat`/`lng`, hours, delivery area and options. Inactive branches never appear in customer endpoints. Temporarily closed ones appear with `orderable: false`, are not suggested, offer no delivery, and `POST /orders` returns `409`.
+
 **Branches.** Every customer request is answered for one branch: send `X-Branch-Id: <id>` (or `?branch=<id>`). Without it the server uses the customer's saved branch, else the first active branch, so older app versions keep working. A branch that is switched off returns `409`.
 
 Money values are numbers in ₹. Dates are `YYYY-MM-DD` in IST; timestamps are ISO-8601 UTC.
@@ -13,7 +15,7 @@ Money values are numbers in ₹. Dates are `YYYY-MM-DD` in IST; timestamps are I
 |---|---|---|
 | GET | `/health` | Liveness check |
 | GET | `/branches` | Query `lat`, `lng`, `pincode` (all optional) → `{ branches[], recommendedId, reason }`. Branches are sorted nearest first, each with `distanceKm`, `isOpen`, `servesPincode`, hours and delivery options. `reason` is `pincode` (branch lists that PIN, or the closest PIN when there is no location), `location` (nearest), or `default` |
-| GET | `/branches/:id` | One active branch |
+| GET | `/branches/:id` | One branch customers can see (404 if Inactive) |
 | GET | `/store` | Store name, phone, UPI ID, delivery charges, minimum order, and the selected `branch` |
 | GET | `/categories` | Active categories with product counts at the branch |
 | GET | `/products` | Only products sold at the branch, with its price, MRP and stock. Query: `ids=1,2,3` (re-price a cart), `search`, `search`, `category`, `featured=true`, `inStock=true`, `onOffer=true`, `minPrice`, `maxPrice`, `sort` (`popular`, `price_asc`, `price_desc`, `discount`, `name`, `newest`) |
@@ -58,7 +60,7 @@ Payment: `paymentStatus` `PENDING` until the admin records `PAID` with `paymentM
 | Roles | `SUPER_ADMIN` sees every branch and may pass `?branch=<id>` to any list, dashboard or report to narrow it. `BRANCH_MANAGER` is always limited to their own branch (`403` for others) and cannot change products, categories, offers, slots, settings or staff |
 | Auth | `POST /admin/login {email,password}`, `GET /admin/me`, `PUT /admin/me/password`, `PUT /admin/me/push-token {token}` (MPMart app on an admin phone; `null` on logout) |
 | Dashboard | `GET /admin/dashboard[?branch]`: includes `byBranch` figures when looking at all branches |
-| Branches | `GET/POST /admin/branches`, `GET/PUT/DELETE /admin/branches/:id`. POST accepts `copyFromBranchId` (copies the range with stock 0). Managers may only change phone, hours and delivery switches of their branch. Deleting a branch with orders switches it off instead |
+| Branches | Body fields: `code, name, address, area, city, state, pincode, phone, mapsUrl, lat, lng, openTime, closeTime, deliveryPincodes, deliveryRadiusKm, immediateEnabled, immediateEtaMinutes, regularEnabled, status, statusNote, sortOrder`. A `mapsUrl` with coordinates fills `lat`/`lng` when they are empty. Managers may change phone, hours, delivery switches and status (Active / Temporarily closed only). `GET/POST /admin/branches`, `GET/PUT/DELETE /admin/branches/:id`. POST accepts `copyFromBranchId` (copies the range with stock 0). Managers may only change phone, hours and delivery switches of their branch. Deleting a branch with orders switches it off instead |
 | Staff | `GET/POST /admin/staff`, `PUT/DELETE /admin/staff/:id` `{name, email, password?, role, branchId?}` (Super Admin only) |
 | Notifications | `GET /admin/notifications`, `POST /admin/notifications/read {ids?}` |
 | Settings | `GET /admin/settings`, `PUT /admin/settings {key: value}` |
@@ -70,6 +72,7 @@ Payment: `paymentStatus` `PENDING` until the admin records `PAID` with `paymentM
 | Orders | `GET /admin/orders?status&search&deliveryType&paymentStatus&date&from&to&page&pageSize`, `GET /admin/orders/:id`, `PATCH /admin/orders/:id/status {status, note?}`, `PATCH /admin/orders/:id/schedule {deliveryType, deliveryDate, slotId?, etaMinutes?}`, `PATCH /admin/orders/:id/payment {paymentStatus, paymentMethod?, reference?}` |
 | Delivery | `GET /admin/delivery/slots`, `POST/PUT/DELETE /admin/delivery/slots(/:id)`, `POST /admin/delivery/closed-dates {date, reason?}`, `DELETE /admin/delivery/closed-dates/:date`, `GET /admin/delivery/board?date` |
 | Customers | `GET /admin/customers?search`, `GET /admin/customers/:id`, `PATCH /admin/customers/:id {isActive}` |
+| Branch report | `GET /admin/reports/branches?from&to[&branch][&format=csv]` → `{ branches: [{branchId, branchCode, branchName, status, orders, delivered, cancelled, openOrders, outForDelivery, immediateOrders, regularOrders, avgDeliveryMinutes, grossSales, deliveredSales, avgOrderValue, cashCollected, upiCollected, paymentDue, deliveryCharges, products, lowStock, outOfStock, unitsInStock, stockValue}], total }` |
 | Reports | `GET /admin/reports/sales?period=daily\|weekly\|monthly&from&to[&branch][&format=csv][&table=branches]`, `GET /admin/reports/inventory[?branch][&format=csv]`. Both include `byBranch` consolidated figures |
 
 Deleting a product that appears in past orders hides it (`isActive=false`) instead, so order history stays intact.

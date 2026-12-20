@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useBranch, findBranches } from '../context/BranchContext';
 import { useCart } from '../context/CartContext';
 import { Button, ErrorNote, Tap } from '../components/ui';
+import BranchMap from '../components/BranchMap';
 import { colors, font, radius, shadow } from '../theme';
 
 /** Lists the branches nearest first; the customer picks one (or lets the app use their location). */
@@ -16,6 +17,7 @@ export default function BranchPickerScreen({ navigation }) {
   const [error, setError] = useState('');
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(null);
+  const [view, setView] = useState('list'); // list | map
   const pincode = user?.address?.pincode;
 
   const load = useCallback(async (location = coords) => {
@@ -46,6 +48,9 @@ export default function BranchPickerScreen({ navigation }) {
 
   const pick = (b) => {
     if (branch && b.id === branch.id) return navigation.goBack();
+    if (!b.orderable) {
+      return Alert.alert(`${b.name} is temporarily closed`, b.statusNote || 'It is not taking orders right now. Please choose another branch.');
+    }
     const go = async () => {
       setSaving(b.id);
       try {
@@ -74,6 +79,22 @@ export default function BranchPickerScreen({ navigation }) {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['bottom']}>
+      <View style={s.seg}>
+        {[['list', '☰  List'], ['map', '🗺️  Map']].map(([k, label]) => (
+          <Pressable key={k} onPress={() => setView(k)} style={[s.segBtn, view === k && s.segOn]} accessibilityRole="button" accessibilityState={{ selected: view === k }}>
+            <Text style={[s.segText, view === k && s.segTextOn]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {view === 'map' ? (
+        <View style={{ flex: 1, padding: 16, paddingTop: 8, gap: 10 }}>
+          {data ? (
+            <BranchMap branches={data.branches} selectedId={branch?.id} coords={data.location || coords}
+              onPick={(id) => { const b = data.branches.find((x) => x.id === id); if (b) pick(b); }} />
+          ) : <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />}
+          <Text style={s.hint}>Tap a branch on the map, then “Shop from here”. 🟢 your branch · 🟠 open · ⚪ temporarily closed</Text>
+        </View>
+      ) : (
       <FlatList
         data={data?.branches || []}
         keyExtractor={(b) => String(b.id)}
@@ -90,24 +111,31 @@ export default function BranchPickerScreen({ navigation }) {
           const selected = branch && branch.id === b.id;
           const recommended = data.recommendedId === b.id;
           return (
-            <Tap onPress={() => pick(b)} style={[s.card, selected && s.cardOn]} accessibilityLabel={`Choose ${b.name}`}>
+            <Tap onPress={() => pick(b)} style={[s.card, selected && s.cardOn, !b.orderable && { opacity: 0.75 }]} accessibilityLabel={`Choose ${b.name}`}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text style={s.name} numberOfLines={1}>{b.name}</Text>
                 {selected && <Text style={[s.pill, s.pillOn]}>Selected</Text>}
                 {!selected && recommended && <Text style={s.pill}>{data.reason === 'location' ? 'Nearest' : 'Suggested'}</Text>}
+                {!b.orderable && <Text style={[s.pill, s.pillClosed]}>Temporarily closed</Text>}
               </View>
-              <Text style={s.addr}>{b.address}{b.area ? `, ${b.area}` : ''}, {b.city} – {b.pincode}</Text>
+              <Text style={s.addr}>{b.address}{b.area ? `, ${b.area}` : ''}, {b.city}, {b.state} – {b.pincode}</Text>
+              {!b.orderable && b.statusNote ? <Text style={s.warn}>💬 {b.statusNote}</Text> : null}
               <View style={s.metaRow}>
                 {b.distanceKm !== null && <Text style={s.meta}>📍 {b.distanceKm} km</Text>}
-                <Text style={[s.meta, { color: b.isOpen ? colors.primaryDark : colors.red }]}>{b.isOpen ? `Open · till ${b.closeTime}` : `Closed · opens ${b.openTime}`}</Text>
+                {b.orderable && <Text style={[s.meta, { color: b.isOpen ? colors.primaryDark : colors.red }]}>{b.isOpen ? `Open · till ${b.closeTime}` : `Closed · opens ${b.openTime}`}</Text>}
                 <Text style={s.meta}>{b.immediateEnabled ? `⚡ ~${b.immediateEtaMinutes} min` : '📅 Scheduled only'}</Text>
               </View>
               {b.servesPincode === false && <Text style={s.warn}>Does not deliver to {pincode}</Text>}
+              <View style={s.links}>
+                <Text style={s.link} onPress={() => Linking.openURL(b.mapsUrl)}>🧭 Directions</Text>
+                {b.phone ? <Text style={s.link} onPress={() => Linking.openURL(`tel:${b.phone.replace(/\s/g, '')}`)}>📞 Call</Text> : null}
+              </View>
               {saving === b.id && <ActivityIndicator color={colors.primary} style={{ marginTop: 6 }} />}
             </Tap>
           );
         }}
       />
+      )}
     </SafeAreaView>
   );
 }
@@ -122,5 +150,14 @@ const s = StyleSheet.create({
   addr: { fontSize: font.sm, color: colors.ink2 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 4 },
   meta: { fontSize: font.sm, fontWeight: '700', color: colors.ink2 },
+  pillClosed: { color: '#92400e', backgroundColor: '#fef3c7' },
+  seg: { flexDirection: 'row', margin: 16, marginBottom: 0, backgroundColor: '#e5e7eb', borderRadius: 999, padding: 4 },
+  segBtn: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
+  segOn: { backgroundColor: '#fff', ...shadow, shadowOpacity: 0.08 },
+  segText: { fontSize: font.md, fontWeight: '700', color: colors.ink2 },
+  segTextOn: { color: colors.primaryDark },
+  hint: { fontSize: font.sm, color: colors.ink2, textAlign: 'center' },
+  links: { flexDirection: 'row', gap: 18, marginTop: 8 },
+  link: { color: colors.primary, fontWeight: '800', fontSize: font.sm },
   warn: { fontSize: font.sm, fontWeight: '700', color: colors.red, marginTop: 4 },
 });

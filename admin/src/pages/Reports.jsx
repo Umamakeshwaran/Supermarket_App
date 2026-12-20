@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { inr, downloadCsv, todayIST } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, StockBadge, Thumb } from '../components/ui';
@@ -149,6 +149,72 @@ function InventoryReport() {
   );
 }
 
+/** Branch report: sales, orders, deliveries, payments and stock per branch, with a consolidated total. */
+function BranchReport() {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const q = new URLSearchParams();
+  if (from) q.set('from', from);
+  if (to) q.set('to', to);
+  const { data, error, loading, reload } = useApi(`/admin/reports/branches?${q}`);
+  const { setBranch, isSuper } = useApp();
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  const rows = data?.branches || [];
+  const t = data?.total;
+  const mins = (m) => (m === null || m === undefined ? '–' : m >= 120 ? `${Math.floor(m / 60)} h ${m % 60} m` : `${m} min`);
+  const STATUS_TONE = { ACTIVE: 'tone-green', TEMP_CLOSED: 'tone-amber', INACTIVE: 'tone-red' };
+  const label = { ACTIVE: 'Active', TEMP_CLOSED: 'Temporarily closed', INACTIVE: 'Inactive' };
+  const sections = [
+    ['Sales', [['Gross sales', (r) => inr(r.grossSales)], ['Delivered sales', (r) => inr(r.deliveredSales)], ['Avg order', (r) => inr(r.avgOrderValue)], ['Delivery charges', (r) => inr(r.deliveryCharges)]]],
+    ['Orders', [['Orders', (r) => r.orders], ['Delivered', (r) => r.delivered], ['Cancelled', (r) => r.cancelled], ['Open now', (r) => r.openOrders]]],
+    ['Deliveries', [['Immediate', (r) => r.immediateOrders], ['Scheduled', (r) => r.regularOrders], ['Out for delivery', (r) => r.outForDelivery], ['Avg time to deliver', (r) => mins(r.avgDeliveryMinutes)]]],
+    ['Payments', [['Cash collected', (r) => inr(r.cashCollected)], ['UPI collected', (r) => inr(r.upiCollected)], ['Payment due', (r) => inr(r.paymentDue)]]],
+    ['Inventory (now)', [['Products', (r) => r.products], ['Low stock', (r) => r.lowStock], ['Out of stock', (r) => r.outOfStock], ['Stock value', (r) => inr(r.stockValue)]]],
+  ];
+  return (
+    <>
+      <div className="toolbar">
+        <label className="inline">From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="inline">To <input type="date" value={to} max={todayIST()} onChange={(e) => setTo(e.target.value)} /></label>
+        {data && <span className="muted small">{data.from} to {data.to}</span>}
+        <button className="btn ghost" onClick={() => downloadCsv(`/admin/reports/branches?${q}&format=csv`, `branch-report-${data?.from || ''}-to-${data?.to || ''}.csv`)}>⬇ Export CSV</button>
+      </div>
+      {loading && !data ? <Loader /> : (
+        <div className="card" style={{ overflowX: 'auto' }}>
+          <table className="table">
+            <thead>
+              <tr>
+                <th></th>
+                {rows.map((r) => (
+                  <th key={r.branchId} className="right">
+                    {isSuper && rows.length > 1 ? <button className="link" onClick={() => setBranch(String(r.branchId))} title="Show only this branch">{r.branchName}</button> : r.branchName}
+                    <div className="muted small">{r.branchCode} · <span className={`badge ${STATUS_TONE[r.status]}`}>{label[r.status]}</span></div>
+                  </th>
+                ))}
+                {rows.length > 1 && <th className="right">All branches</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {sections.map(([title, metrics]) => (
+                <Fragment key={title}>
+                  <tr className="section-row"><td colSpan={rows.length + 2}><strong>{title}</strong></td></tr>
+                  {metrics.map(([name, get]) => (
+                    <tr key={title + name}>
+                      <td className="muted">{name}</td>
+                      {rows.map((r) => <td key={r.branchId} className="right">{get(r)}</td>)}
+                      {rows.length > 1 && <td className="right"><strong>{get(t)}</strong></td>}
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function Reports() {
   const [tab, setTab] = useState('sales');
   return (
@@ -157,8 +223,9 @@ export default function Reports() {
       <div className="tabs">
         <button className={`tab ${tab === 'sales' ? 'active' : ''}`} onClick={() => setTab('sales')}>📈 Sales</button>
         <button className={`tab ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>📦 Inventory</button>
+        <button className={`tab ${tab === 'branches' ? 'active' : ''}`} onClick={() => setTab('branches')}>🏬 Branches</button>
       </div>
-      {tab === 'sales' ? <SalesReport /> : <InventoryReport />}
+      {tab === 'sales' ? <SalesReport /> : tab === 'inventory' ? <InventoryReport /> : <BranchReport />}
     </>
   );
 }

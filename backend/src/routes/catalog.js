@@ -145,7 +145,7 @@ router.get('/delivery/options', (req, res) => {
     branch: branchOut(b),
     immediate: { ...immediateAvailability(s, new Date(), b), charge: Number(s.immediate_charge) },
     regular: {
-      enabled: !!b.regular_enabled,
+      enabled: !!b.regular_enabled && b.status !== 'TEMP_CLOSED',
       charge: Number(s.regular_charge),
       freeAbove: Number(s.free_delivery_above),
       days: regularSchedule(s, new Date(), b),

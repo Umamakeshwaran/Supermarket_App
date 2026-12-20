@@ -5,7 +5,7 @@ const fmt = require('./format');
 const { istDate } = require('./time');
 const { money, deliveryCharge, immediateAvailability, isSlotAvailable } = require('./delivery');
 const { notifyAdmins, emitAdmins, emitUser, pushToUser } = require('./notify');
-const { getBranch, servesPincode } = require('./branches');
+const { getBranch, servesPincode, mapsLink } = require('./branches');
 
 // Product columns plus the branch's own price, MRP, stock and low-stock level.
 const BRANCH_PRODUCT_COLS = `p.id, p.name, p.description, p.category_id, p.unit, p.max_per_order, p.image_url, p.emoji,
@@ -139,7 +139,9 @@ function loadOrder(id) {
   const history = q.all('SELECT * FROM order_status_history WHERE order_id = ? ORDER BY id', id);
   const order = fmt.order(o, items, history);
   const b = getBranch(o.branch_id);
-  order.branch = b ? { id: b.id, name: b.name, address: b.address, area: b.area, city: b.city, pincode: b.pincode, phone: b.phone } : null;
+  order.branch = b
+    ? { id: b.id, code: b.code, name: b.name, address: b.address, area: b.area, city: b.city, state: b.state, pincode: b.pincode, phone: b.phone, mapsUrl: mapsLink(b) }
+    : null;
   return order;
 }
 
@@ -193,6 +195,9 @@ function stockAlert(before, after) {
 function placeOrder(user, body, branch) {
   const settings = getSettings();
   if (!branch || !branch.is_active) throw new HttpError(409, 'This branch is not taking orders right now. Please choose another branch.');
+  if (branch.status === 'TEMP_CLOSED') {
+    throw new HttpError(409, `${branch.name} is temporarily closed${branch.status_note ? ` (${branch.status_note})` : ''}. Please choose another branch.`);
+  }
   const deliveryType = body.deliveryType;
   let deliveryDate = null;
   let slot = null;

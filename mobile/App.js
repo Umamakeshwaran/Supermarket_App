@@ -18,7 +18,7 @@ import HomeScreen from './src/screens/HomeScreen';
 import ProductListScreen from './src/screens/ProductListScreen';
 import ProductDetailScreen from './src/screens/ProductDetailScreen';
 import CartScreen from './src/screens/CartScreen';
-import { OrderDetailScreen, OrdersScreen, OrderSuccessScreen } from './src/screens/OrderScreens';
+import { InvoiceScreen, OrderDetailScreen, OrdersScreen, OrderSuccessScreen } from './src/screens/OrderScreens';
 import { AccountScreen, ChangePasswordScreen, DeleteAccountScreen, EditProfileScreen } from './src/screens/AccountScreens';
 import { colors } from './src/theme';
 
@@ -142,6 +142,7 @@ function Root() {
             <Stack.Screen name="ProductList" component={ProductListScreen} options={{ title: 'Products' }} />
             <Stack.Screen name="ProductDetail" component={ProductDetailScreen} options={{ title: '' }} />
             <Stack.Screen name="OrderDetail" component={OrderDetailScreen} options={{ title: 'Order details' }} />
+            <Stack.Screen name="Invoice" component={InvoiceScreen} options={{ title: 'Invoice' }} />
             <Stack.Screen name="OrderSuccess" component={OrderSuccessScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit profile' }} />
             <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Change password' }} />

@@ -264,6 +264,19 @@ if (!db.prepare('SELECT 1 FROM branches LIMIT 1').get()) {
   }
 }
 
+// Branch management: a unique branch ID shown to staff, a status (ACTIVE, TEMP_CLOSED: customers can
+// see it but not order; INACTIVE: hidden from customers, orders kept), a note for customers and a map link.
+// is_active stays in step with status (it is 0 only for INACTIVE) so older queries keep working.
+addColumn('branches', 'code', 'TEXT');
+addColumn('branches', 'status', "TEXT NOT NULL DEFAULT 'ACTIVE'");
+addColumn('branches', 'status_note', 'TEXT');
+addColumn('branches', 'maps_url', 'TEXT');
+db.exec(`
+  UPDATE branches SET status = 'INACTIVE' WHERE is_active = 0 AND status != 'INACTIVE';
+  UPDATE branches SET code = 'BR' || printf('%03d', id) WHERE code IS NULL OR trim(code) = '';
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_branches_code ON branches(lower(code));
+`);
+
 // ---------- Indexes for the columns we filter, join and sort by ----------
 db.exec(`
 DROP INDEX IF EXISTS idx_orders_user;          -- replaced by idx_orders_user_created

@@ -96,6 +96,7 @@ function CheckoutSheet({ visible, onClose, navigation }) {
             {options?.branch && (
               <View style={[s.box, { marginTop: 6 }]}>
                 <Text style={s.boxTitle}>🏬 From {options.branch.name}</Text>
+                {options.branch.distanceKm != null ? <Text style={s.boxText}>📍 {options.branch.distanceKm} km from you</Text> : null}
                 <Text style={s.boxText}>{options.branch.address}{options.branch.area ? `, ${options.branch.area}` : ''}, {options.branch.city}</Text>
                 <Text style={s.boxText}>Open {options.branch.openTime}–{options.branch.closeTime}{options.branch.phone ? ` · 📞 ${options.branch.phone}` : ''}</Text>
                 <Text style={s.link} onPress={() => { onClose(); navigation.navigate('BranchPicker'); }}>Change branch</Text>
@@ -214,6 +215,12 @@ function CheckoutSheet({ visible, onClose, navigation }) {
               style={s.notes} maxLength={300} multiline />
 
             {error ? <Text style={s.problem}>{error}</Text> : null}
+            {options?.branch && options.branch.orderable === false && (
+              <Text style={s.problem}>
+                ⏸ {options.branch.name} is temporarily closed{options.branch.statusNote ? ` (${options.branch.statusNote})` : ''}.{' '}
+                <Text style={s.link} onPress={() => { onClose(); navigation.navigate('BranchPicker'); }}>Choose another branch</Text>
+              </Text>
+            )}
           </ScrollView>
         )}
         <SafeAreaView edges={['bottom']}>
@@ -221,7 +228,7 @@ function CheckoutSheet({ visible, onClose, navigation }) {
             title={quote ? `Confirm order · ${inr(quote.total)}` : 'Confirm order'}
             onPress={confirm}
             loading={placing}
-            disabled={!canConfirm}
+            disabled={!canConfirm || options?.branch?.orderable === false}
           />
         </SafeAreaView>
       </View>

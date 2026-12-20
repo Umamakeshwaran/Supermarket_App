@@ -90,6 +90,13 @@ export default function HomeScreen({ navigation }) {
               <Text style={s.addrText} numberOfLines={1}>📍 Deliver to {user?.address?.line1}, {user?.address?.city}</Text>
               <Text style={s.addrChange}>Edit</Text>
             </Pressable>
+            {branch && branch.orderable === false && (
+              <Tap onPress={() => navigation.navigate('BranchPicker')} style={s.closed} accessibilityLabel="Branch temporarily closed. Choose another branch">
+                <Text style={s.closedTitle}>⏸ {branch.name} is temporarily closed</Text>
+                {branch.statusNote ? <Text style={s.closedText}>{branch.statusNote}</Text> : null}
+                <Text style={s.closedLink}>You can browse, but to order please choose another branch ›</Text>
+              </Tap>
+            )}
             <Tap onPress={() => navigation.navigate('Browse', { focus: Date.now() })} style={s.search}>
               <Text style={s.searchText}>🔍  Search for milk, rice, fruits…</Text>
             </Tap>
@@ -197,6 +204,10 @@ const s = StyleSheet.create({
   addr: { flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 8 },
   branch: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
   branchIcon: { fontSize: 24 },
+  closed: { marginTop: 10, backgroundColor: '#fef3c7', borderRadius: radius.md, padding: 12, gap: 2 },
+  closedTitle: { color: '#92400e', fontWeight: '900', fontSize: font.md },
+  closedText: { color: '#92400e', fontSize: font.sm },
+  closedLink: { color: '#b45309', fontWeight: '800', fontSize: font.sm, marginTop: 2 },
   branchLabel: { color: '#dcfce7', fontSize: font.xs, fontWeight: '700' },
   branchName: { color: '#fff', fontSize: font.md, fontWeight: '900' },
   branchMeta: { color: '#ecfdf5', fontSize: font.xs },

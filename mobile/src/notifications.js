@@ -14,14 +14,14 @@ Notifications.setNotificationHandler({
 });
 
 /**
- * Ask permission, get the Expo push token and send it to the API so the store can
- * notify the customer about order status changes. Safe to call repeatedly; never throws.
+ * Ask permission, get the Expo push token and send it to the API: customers get order status
+ * updates, admins get new-order and stock alerts. Safe to call repeatedly; never throws.
  */
-export async function registerForPush() {
+export async function registerForPush(path = '/auth/me/push-token') {
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('orders', {
-        name: 'Order updates',
+        name: 'Orders and alerts',
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#0f9d58',
@@ -35,7 +35,7 @@ export async function registerForPush() {
     const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.easConfig?.projectId;
     if (!projectId) return null; // set after `eas init`
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
-    await api('/auth/me/push-token', { method: 'PUT', body: { token } });
+    await api(path, { method: 'PUT', body: { token } });
     return token;
   } catch (e) {
     console.log('Push registration skipped:', e.message);

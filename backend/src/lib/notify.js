@@ -8,7 +8,27 @@ function setIO(instance) {
   io = instance;
 }
 
-/** Persist an admin notification and broadcast it to every connected admin dashboard. */
+const isExpoToken = (t) => typeof t === 'string' && /^Expo(nent)?PushToken\[/.test(t);
+
+/** Send one push message to several Expo push tokens. Never throws. */
+async function sendPush(tokens, title, body, data = {}) {
+  const to = [...new Set(tokens.filter(isExpoToken))];
+  if (!to.length) return;
+  try {
+    const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    if (config.expoAccessToken) headers.Authorization = `Bearer ${config.expoAccessToken}`;
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(to.map((t) => ({ to: t, title, body, data, sound: 'default', channelId: 'orders', priority: 'high' }))),
+    });
+    if (!res.ok) console.warn('Expo push failed', res.status, await res.text());
+  } catch (err) {
+    console.warn('Expo push error', err.message);
+  }
+}
+
+/** Persist an admin notification, broadcast it to open dashboards and push it to admins' phones. */
 function notifyAdmins({ type, title, body, orderId = null, productId = null, payload = {} }) {
   const info = q.run(
     'INSERT INTO admin_notifications (type, title, body, order_id, product_id) VALUES (?, ?, ?, ?, ?)',
@@ -16,6 +36,8 @@ function notifyAdmins({ type, title, body, orderId = null, productId = null, pay
   );
   const notification = q.get('SELECT * FROM admin_notifications WHERE id = ?', info.lastInsertRowid);
   if (io) io.to('admins').emit('notification', { ...notification, payload });
+  const tokens = q.all('SELECT push_token FROM admins WHERE push_token IS NOT NULL').map((r) => r.push_token);
+  sendPush(tokens, title, body, { admin: true, type, orderId, productId });
   return notification;
 }
 
@@ -31,21 +53,8 @@ function emitUser(userId, event, data) {
 
 /** Send a push notification to a customer's device via Expo. Never throws. */
 async function pushToUser(userId, title, body, data = {}) {
-  try {
-    const user = q.get('SELECT push_token FROM users WHERE id = ?', userId);
-    const token = user && user.push_token;
-    if (!token || !/^Expo(nent)?PushToken\[/.test(token)) return;
-    const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
-    if (config.expoAccessToken) headers.Authorization = `Bearer ${config.expoAccessToken}`;
-    const res = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ to: token, title, body, data, sound: 'default', channelId: 'orders' }),
-    });
-    if (!res.ok) console.warn('Expo push failed', res.status, await res.text());
-  } catch (err) {
-    console.warn('Expo push error', err.message);
-  }
+  const user = q.get('SELECT push_token FROM users WHERE id = ?', userId);
+  if (user) await sendPush([user.push_token], title, body, data);
 }
 
 module.exports = { setIO, notifyAdmins, emitAdmins, emitUser, pushToUser };

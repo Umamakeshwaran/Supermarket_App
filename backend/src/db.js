@@ -182,6 +182,11 @@ CREATE TABLE IF NOT EXISTS settings (
 
 db.exec(SCHEMA);
 
+// Columns added after the first release: add them to databases created before.
+if (!db.prepare('PRAGMA table_info(admins)').all().some((c) => c.name === 'push_token')) {
+  db.exec('ALTER TABLE admins ADD COLUMN push_token TEXT');
+}
+
 // ---------- Indexes for the columns we filter, join and sort by ----------
 db.exec(`
 DROP INDEX IF EXISTS idx_orders_user;          -- replaced by idx_orders_user_created

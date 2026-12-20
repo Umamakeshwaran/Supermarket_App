@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -8,7 +8,10 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Notifications from 'expo-notifications';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { CartProvider, useCart } from './src/context/CartContext';
-import { LoginScreen, RegisterScreen } from './src/screens/AuthScreens';
+import { AdminLoginScreen, LoginScreen, RegisterScreen } from './src/screens/AuthScreens';
+import {
+  AdminDashboardScreen, AdminMoreScreen, AdminOrderDetailScreen, AdminOrdersScreen, AdminPasswordScreen, AdminStockScreen,
+} from './src/screens/AdminScreens';
 import HomeScreen from './src/screens/HomeScreen';
 import ProductListScreen from './src/screens/ProductListScreen';
 import ProductDetailScreen from './src/screens/ProductDetailScreen';
@@ -56,17 +59,46 @@ function Tabs() {
   );
 }
 
-function Root() {
-  const { user, ready } = useAuth();
+const ADMIN_DARK = '#1e293b';
 
-  // Open the order when the customer taps an order-status push notification.
+function AdminTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: ADMIN_DARK,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
+        tabBarStyle: { height: 64, paddingTop: 6 },
+      }}
+    >
+      <Tab.Screen name="AdminHome" component={AdminDashboardScreen} options={{ title: 'Dashboard', tabBarIcon: (p) => <TabIcon emoji="📊" {...p} /> }} />
+      <Tab.Screen name="AdminOrders" component={AdminOrdersScreen} options={{ title: 'Orders', tabBarIcon: (p) => <TabIcon emoji="🧾" {...p} /> }} />
+      <Tab.Screen name="AdminStock" component={AdminStockScreen} options={{ title: 'Stock', tabBarIcon: (p) => <TabIcon emoji="📦" {...p} /> }} />
+      <Tab.Screen name="AdminMore" component={AdminMoreScreen} options={{ title: 'More', tabBarIcon: (p) => <TabIcon emoji="⚙️" {...p} /> }} />
+    </Tab.Navigator>
+  );
+}
+
+function Root() {
+  const { user, admin, ready } = useAuth();
+  const adminRef = useRef(admin);
+  adminRef.current = admin;
+
+  // Tapping a notification opens the order: customers get status updates, admins get new orders.
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
-      const orderId = resp.notification.request.content.data?.orderId;
-      if (orderId && navigationRef.isReady()) navigationRef.navigate('OrderDetail', { id: Number(orderId) });
+      const data = resp.notification.request.content.data || {};
+      if (!navigationRef.isReady()) return;
+      if (adminRef.current) {
+        if (data.orderId) navigationRef.navigate('AdminOrderDetail', { id: Number(data.orderId) });
+        else if (data.productId) navigationRef.navigate('AdminTabs', { screen: 'AdminStock', params: { filter: data.type === 'OUT_OF_STOCK' ? 'out' : 'low', at: Date.now() } });
+      } else if (user && data.orderId) {
+        navigationRef.navigate('OrderDetail', { id: Number(data.orderId) });
+      }
     });
     return () => sub.remove();
-  }, []);
+  }, [user]);
 
   if (!ready) {
     return (
@@ -88,10 +120,17 @@ function Root() {
           contentStyle: { backgroundColor: colors.bg },
         }}
       >
-        {!user ? (
+        {admin ? (
+          <>
+            <Stack.Screen name="AdminTabs" component={AdminTabs} options={{ headerShown: false }} />
+            <Stack.Screen name="AdminOrderDetail" component={AdminOrderDetailScreen} options={{ title: 'Order' }} />
+            <Stack.Screen name="AdminPassword" component={AdminPasswordScreen} options={{ title: 'Change password' }} />
+          </>
+        ) : !user ? (
           <>
             <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="AdminLogin" component={AdminLoginScreen} options={{ headerShown: false }} />
           </>
         ) : (
           <>

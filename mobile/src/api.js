@@ -104,7 +104,7 @@ export async function api(path, { method = 'GET', body } = {}) {
     throw new ApiError('Cannot reach the store right now. Check your internet connection.', 0);
   }
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && token && !path.startsWith('/auth/login')) onUnauthorized();
+  if (res.status === 401 && token && !/^\/(auth|admin)\/login/.test(path)) onUnauthorized();
   if (!res.ok) throw new ApiError(data.error || 'Something went wrong', res.status, data.details);
   if (method === 'GET' && CACHEABLE.some((re) => re.test(path))) remember(path, data);
   return data;

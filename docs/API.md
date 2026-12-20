@@ -50,7 +50,7 @@ Payment: `paymentStatus` `PENDING` until the admin records `PAID` with `paymentM
 
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /admin/login {email,password}`, `GET /admin/me`, `PUT /admin/me/password` |
+| Auth | `POST /admin/login {email,password}`, `GET /admin/me`, `PUT /admin/me/password`, `PUT /admin/me/push-token {token}` (MPMart app on an admin phone; `null` on logout) |
 | Dashboard | `GET /admin/dashboard` |
 | Notifications | `GET /admin/notifications`, `POST /admin/notifications/read {ids?}` |
 | Settings | `GET /admin/settings`, `PUT /admin/settings {key: value}` |

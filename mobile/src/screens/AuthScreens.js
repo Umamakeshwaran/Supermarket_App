@@ -83,6 +83,60 @@ export function LoginScreen({ navigation }) {
             <Text style={s.switch}>New here? <Text style={{ color: colors.primary, fontWeight: '800' }}>Create an account</Text></Text>
           </Pressable>
         </FadeIn>
+        <Pressable onPress={() => navigation.navigate('AdminLogin')} style={s.adminLink} accessibilityRole="button">
+          <Text style={s.adminLinkText}>🔐 Store admin? <Text style={{ fontWeight: '800' }}>Log in here</Text></Text>
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+export function AdminLoginScreen({ navigation }) {
+  const { adminLogin } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setError('');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter your admin email');
+    if (!password) return setError('Enter your password');
+    setBusy(true);
+    try {
+      await adminLogin(email.trim().toLowerCase(), password);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
+        <LinearGradient colors={['#334155', '#1e293b', '#0f172a']} style={s.hero}>
+          <SafeAreaView edges={['top']}>
+            <FadeIn>
+              <Text style={s.heroEmoji}>🔐</Text>
+              <Text style={s.heroTitle}>Store admin</Text>
+              <Text style={[s.heroSub, { color: '#cbd5e1' }]}>Manage orders, deliveries and stock</Text>
+            </FadeIn>
+          </SafeAreaView>
+        </LinearGradient>
+        <FadeIn delay={100} style={s.card}>
+          <Text style={s.cardTitle}>Admin log in</Text>
+          <Input label="Admin email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+            autoComplete="email" placeholder="admin@mpmart.in" />
+          <Input label="Password" value={password} onChangeText={setPassword} secureTextEntry={!show} placeholder="Admin password"
+            right={<Text onPress={() => setShow(!show)} style={s.show}>{show ? 'Hide' : 'Show'}</Text>} />
+          {error ? <Text style={s.err}>{error}</Text> : null}
+          <Button title="Log in as admin" onPress={submit} loading={busy} />
+          <Pressable onPress={() => navigation.goBack()} style={{ marginTop: 18 }}>
+            <Text style={s.switch}>Shopping instead? <Text style={{ color: colors.primary, fontWeight: '800' }}>Customer log in</Text></Text>
+          </Pressable>
+        </FadeIn>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -154,4 +208,6 @@ const s = StyleSheet.create({
   show: { color: colors.primary, fontWeight: '700', padding: 4 },
   err: { color: colors.red, marginBottom: 12, fontSize: font.sm },
   switch: { textAlign: 'center', fontSize: font.md, color: colors.ink2 },
+  adminLink: { alignSelf: 'center', marginTop: 22, marginBottom: 30, paddingVertical: 10, paddingHorizontal: 16 },
+  adminLinkText: { color: colors.muted, fontSize: font.sm },
 });

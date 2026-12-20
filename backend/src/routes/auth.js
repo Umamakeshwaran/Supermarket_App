@@ -120,6 +120,11 @@ router.delete('/me', requireCustomer, (req, res) => {
 
 router.put('/me/push-token', requireCustomer, (req, res) => {
   const body = parse(z.object({ token: z.string().max(300).nullable() }), req.body);
+  if (body.token) {
+    // A phone gets one person's alerts: drop this token from anyone who used the phone before.
+    q.run('UPDATE users SET push_token = NULL WHERE push_token = ? AND id != ?', body.token, req.user.id);
+    q.run('UPDATE admins SET push_token = NULL WHERE push_token = ?', body.token);
+  }
   q.run('UPDATE users SET push_token = ? WHERE id = ?', body.token, req.user.id);
   res.json({ ok: true });
 });

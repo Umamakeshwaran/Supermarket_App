@@ -26,6 +26,18 @@ router.use(['/categories', '/products', '/offers', '/inventory', '/uploads'], in
 
 router.get('/me', (req, res) => res.json({ admin: req.admin }));
 
+// The MPMart app sends this after an admin signs in on a phone (null on sign-out).
+router.put('/me/push-token', (req, res) => {
+  const b = parse(z.object({ token: z.string().trim().max(200).nullable() }), req.body);
+  // A phone gets one person's alerts: drop this token from anyone who used the phone before.
+  if (b.token) {
+    q.run('UPDATE admins SET push_token = NULL WHERE push_token = ? AND id != ?', b.token, req.admin.id);
+    q.run('UPDATE users SET push_token = NULL WHERE push_token = ?', b.token);
+  }
+  q.run('UPDATE admins SET push_token = ? WHERE id = ?', b.token, req.admin.id);
+  res.json({ ok: true });
+});
+
 router.put('/me/password', (req, res) => {
   const body = parse(z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(8, 'Use at least 8 characters') }), req.body);
   const row = q.get('SELECT password_hash FROM admins WHERE id = ?', req.admin.id);

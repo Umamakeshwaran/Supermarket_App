@@ -2,6 +2,23 @@
 
 Open the dashboard URL (for example `https://api.mpmart.in`) on a desktop, tablet or phone and sign in.
 
+## Admin in the MPMart app (phone)
+
+The MPMart app has a separate admin login, so you can run the store from your phone.
+
+1. Open MPMart. On the login screen tap **🔐 Store admin? Log in here** (below the customer login).
+2. Sign in with the admin email and password (the same ones as the web dashboard).
+3. Allow notifications when asked. While you are logged in, **every new order, cancellation and low/out-of-stock alert arrives on the phone as a notification**, even when the app is closed. Tap one to open the order or the stock list.
+
+| Tab | What you can do |
+|---|---|
+| 📊 Dashboard | Today's sales and orders, new orders, orders to deliver, payment due, low/out of stock, customers. Tap a tile to jump to that list. Recent orders and items running low. |
+| 🧾 Orders | Filter: New, To deliver, Payment due, Delivered, Cancelled, All. Search by order no., name or mobile. Open an order to move it to Confirmed → Preparing → Out for delivery → Delivered, record payment (Cash or UPI), cancel it, call the customer or open the address in Maps. |
+| 📦 Stock | All / Low stock / Out of stock, search. Tap a product to add, remove or set its stock. |
+| ⚙️ More | Open the full web dashboard (products, photos, offers, delivery slots, reports, settings), change password, log out. |
+
+Lists refresh every 20 seconds while open, and on pull-down. Logging out stops alerts on that phone. A phone gets alerts for one person only: if a customer logs in on it afterwards, the admin alerts stop there.
+
 ## First-time setup (15 minutes)
 
 1. **Settings**: store name, phone, **UPI ID** (shown to customers who pay by UPI), opening/closing time, delivery charges, free-delivery threshold, minimum order, immediate-delivery ETA, serviceable PIN codes. Change the admin password at the bottom.

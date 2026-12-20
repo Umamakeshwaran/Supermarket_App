@@ -182,7 +182,7 @@ export function AdminDashboardScreen({ navigation }) {
           <>
             <View style={s.tiles}>
               {tiles.map((t) => (
-                <Tap key={t.label} onPress={t.go} disabled={!t.go} style={s.tile} accessibilityLabel={`${t.label}: ${t.value}`}>
+                <Tap key={t.label} onPress={t.go} disabled={!t.go} dimWhenDisabled={false} style={s.tile} accessibilityLabel={`${t.label}: ${t.value}`}>
                   <Text style={{ fontSize: 22 }}>{t.icon}</Text>
                   <Text style={[s.tileValue, { color: t.color }]} numberOfLines={1} adjustsFontSizeToFit>{t.value}</Text>
                   <Text style={s.tileLabel}>{t.label}{t.go ? ' ›' : ''}</Text>
@@ -684,8 +684,8 @@ const s = StyleSheet.create({
   branchFixedText: { color: '#fff', fontSize: font.sm, fontWeight: '800' },
   orderBranch: { fontSize: font.xs, fontWeight: '700', color: colors.primaryDark, marginTop: 2 },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, ...shadow },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: { width: '48%', flexGrow: 1, backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, ...shadow },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  tile: { width: '48.5%', minHeight: 116, backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, ...shadow },
   tileValue: { fontSize: font.xl, fontWeight: '900', marginTop: 6 },
   tileLabel: { fontSize: font.sm, color: colors.ink2, marginTop: 2, fontWeight: '600' },
   section: { fontSize: font.sm, fontWeight: '800', color: colors.ink2, textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 22, marginBottom: 10 },

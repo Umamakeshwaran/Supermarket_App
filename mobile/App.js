@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer, DefaultTheme, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -33,6 +33,7 @@ function TabIcon({ emoji, focused }) {
 }
 
 function Tabs() {
+  const insets = useSafeAreaInsets();
   const cart = useCart();
   return (
     <Tab.Navigator
@@ -41,7 +42,7 @@ function Tabs() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
-        tabBarStyle: { height: 64, paddingTop: 6 },
+        tabBarStyle: { height: 64 + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 8) },
       }}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarIcon: (p) => <TabIcon emoji="🏠" {...p} /> }} />
@@ -64,6 +65,7 @@ function Tabs() {
 const ADMIN_DARK = '#1e293b';
 
 function AdminTabs() {
+  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={{
@@ -71,7 +73,7 @@ function AdminTabs() {
         tabBarActiveTintColor: ADMIN_DARK,
         tabBarInactiveTintColor: colors.muted,
         tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
-        tabBarStyle: { height: 64, paddingTop: 6 },
+        tabBarStyle: { height: 64 + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 8) },
       }}
     >
       <Tab.Screen name="AdminHome" component={AdminDashboardScreen} options={{ title: 'Dashboard', tabBarIcon: (p) => <TabIcon emoji="📊" {...p} /> }} />

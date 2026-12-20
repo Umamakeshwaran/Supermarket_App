@@ -5,8 +5,18 @@ import { colors, font, inr, radius, shadow, STATUS } from '../theme';
 import { useCart } from '../context/CartContext';
 
 /** Pressable that gently scales down on press. */
-export function Tap({ style, children, onPress, disabled, accessibilityLabel, hitSlop }) {
+const OUTER_KEYS = ['width', 'minWidth', 'maxWidth', 'flex', 'flexGrow', 'flexShrink', 'flexBasis', 'alignSelf',
+  'margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical'];
+
+export function Tap({ style, children, onPress, disabled, accessibilityLabel, hitSlop, dimWhenDisabled = true }) {
   const scale = useRef(new Animated.Value(1)).current;
+  // Layout keys (width: '48%', flex, margins) must sit on the outer Pressable, otherwise the item
+  // shrinks to its content inside rows and grids. Everything else styles the animated inner view.
+  const flat = StyleSheet.flatten(style) || {};
+  const outer = {};
+  const inner = {};
+  for (const [k, v] of Object.entries(flat)) (OUTER_KEYS.includes(k) ? outer : inner)[k] = v;
+  if (outer.width !== undefined || outer.flex !== undefined || outer.flexGrow !== undefined) inner.flexGrow = 1;
   const to = (v) => Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
   return (
     <Pressable
@@ -17,8 +27,9 @@ export function Tap({ style, children, onPress, disabled, accessibilityLabel, hi
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       hitSlop={hitSlop}
+      style={outer}
     >
-      <Animated.View style={[style, { transform: [{ scale }] }, disabled && { opacity: 0.5 }]}>{children}</Animated.View>
+      <Animated.View style={[inner, { transform: [{ scale }] }, disabled && dimWhenDisabled && { opacity: 0.5 }]}>{children}</Animated.View>
     </Pressable>
   );
 }

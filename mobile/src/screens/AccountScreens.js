@@ -22,10 +22,16 @@ export function AccountScreen({ navigation }) {
   const { branch } = useBranch();
   const { user, logout } = useAuth();
   const a = user.address;
+  const confirmLogout = () => Alert.alert('Log out?', '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: logout }]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
-        <Text style={s.title}>Account</Text>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={s.title}>Account</Text>
+          <Tap onPress={confirmLogout} style={s.logoutTop} accessibilityLabel="Log out">
+            <Text style={s.logoutTopText}>🚪 Log out</Text>
+          </Tap>
+        </View>
         <View style={s.profile}>
           <View style={s.avatar}><Text style={s.avatarText}>{user.name[0]?.toUpperCase()}</Text></View>
           <View style={{ flex: 1 }}>
@@ -45,7 +51,7 @@ export function AccountScreen({ navigation }) {
           <Row icon="🧾" label="My orders" onPress={() => navigation.navigate('Orders')} />
           <Row icon="🔒" label="Change password" onPress={() => navigation.navigate('ChangePassword')} />
           <Row icon="📄" label="Privacy policy" onPress={() => Linking.openURL(`${BASE_URL}/privacy`)} />
-          <Row icon="🚪" label="Log out" danger onPress={() => Alert.alert('Log out?', '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: logout }])} />
+          <Row icon="🚪" label="Log out" danger onPress={confirmLogout} />
         </View>
         <View style={s.card}>
           <Row icon="🗑️" label="Delete account" danger onPress={() => navigation.navigate('DeleteAccount')} />
@@ -169,6 +175,8 @@ export function DeleteAccountScreen() {
 }
 
 const s = StyleSheet.create({
+  logoutTop: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#fee2e2' },
+  logoutTopText: { color: colors.red, fontWeight: '800', fontSize: font.sm },
   title: { fontSize: font.xxl, fontWeight: '900', color: colors.ink },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.primary, borderRadius: radius.lg, padding: 18 },
   avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },

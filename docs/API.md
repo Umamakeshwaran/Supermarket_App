@@ -58,7 +58,7 @@ Payment: `paymentStatus` `PENDING` until the admin records `PAID` with `paymentM
 | Area | Endpoints |
 |---|---|
 | Roles | `SUPER_ADMIN` sees every branch and may pass `?branch=<id>` to any list, dashboard or report to narrow it. `BRANCH_MANAGER` is always limited to their own branch (`403` for others) and cannot change products, categories, offers, slots, settings or staff |
-| Auth | `POST /admin/login {email,password}`, `GET /admin/me`, `PUT /admin/me/password`, `PUT /admin/me/push-token {token}` (MPMart app on an admin phone; `null` on logout) |
+| Auth | `POST /admin/login {email,password}`, `GET /admin/me`, `PUT /admin/me/password`, `PUT /admin/me/push-token {token}` (Mohana Mart app on an admin phone; `null` on logout) |
 | Dashboard | `GET /admin/dashboard[?branch]`: includes `byBranch` figures when looking at all branches |
 | Branches | Body fields: `code, name, address, area, city, state, pincode, phone, mapsUrl, lat, lng, openTime, closeTime, deliveryPincodes, deliveryRadiusKm, immediateEnabled, immediateEtaMinutes, regularEnabled, status, statusNote, sortOrder`. A `mapsUrl` with coordinates fills `lat`/`lng` when they are empty. Managers may change phone, hours, delivery switches and status (Active / Temporarily closed only). `GET/POST /admin/branches`, `GET/PUT/DELETE /admin/branches/:id`. POST accepts `copyFromBranchId` (copies the range with stock 0). Managers may only change phone, hours and delivery switches of their branch. Deleting a branch with orders switches it off instead |
 | Staff | `GET/POST /admin/staff`, `PUT/DELETE /admin/staff/:id` `{name, email, password?, role, branchId?}` (Super Admin only) |

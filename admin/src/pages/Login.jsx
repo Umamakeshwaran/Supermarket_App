@@ -29,12 +29,9 @@ export default function Login({ onLogin }) {
         <p>Orders, inventory, deliveries, customers and sales — live.</p>
       </div>
       <form className="login-card" onSubmit={submit}>
-        <div className="brand big">
-          <span className="brand-logo">🛒</span>
-          <div>
-            <strong>MPMart</strong>
-            <small>Super Admin</small>
-          </div>
+        <div className="login-brand">
+          <img src="/logo.svg" alt="Mohana Mart" />
+          <small>Admin dashboard</small>
         </div>
         <h1>Sign in</h1>
         {error && <div className="alert error">{error}</div>}

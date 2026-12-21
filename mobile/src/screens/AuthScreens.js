@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { getLocation, findBranches } from '../context/BranchContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -34,12 +34,18 @@ export function validateAddress(a) {
 
 function Hero({ title, subtitle }) {
   return (
-    <LinearGradient colors={['#22c55e', '#0f9d58', '#0b6b3c']} style={s.hero}>
+    <LinearGradient colors={['#388e3c', '#2e7d32', '#1b5e20']} style={s.hero}>
       <SafeAreaView edges={['top']}>
         <FadeIn>
-          <Text style={s.heroEmoji}>🛒</Text>
-          <Text style={s.heroTitle}>{title}</Text>
-          <Text style={s.heroSub}>{subtitle}</Text>
+          {title ? (
+            <>
+              <View style={s.markTile}><Image source={require('../../assets/logo-mark.png')} style={s.mark} resizeMode="contain" /></View>
+              <Text style={s.heroTitle}>{title}</Text>
+            </>
+          ) : (
+            <View style={s.logoTile}><Image source={require('../../assets/logo.png')} style={s.logo} resizeMode="contain" accessibilityLabel="Mohana Mart" /></View>
+          )}
+          <Text style={[s.heroSub, !title && { textAlign: 'center' }]}>{subtitle}</Text>
         </FadeIn>
       </SafeAreaView>
     </LinearGradient>
@@ -71,7 +77,7 @@ export function LoginScreen({ navigation }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-        <Hero title="MPMart" subtitle="Fresh groceries delivered to your door" />
+        <Hero subtitle="Fresh groceries delivered to your door" />
         <FadeIn delay={100} style={s.card}>
           <Text style={s.cardTitle}>Welcome back 👋</Text>
           <Input label="Mobile number" value={mobile} onChangeText={setMobile} keyboardType="phone-pad" maxLength={10} placeholder="98765 43210"
@@ -117,10 +123,10 @@ export function AdminLoginScreen({ navigation }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-        <LinearGradient colors={['#334155', '#1e293b', '#0f172a']} style={s.hero}>
+        <LinearGradient colors={['#2b5a30', colors.dark, '#0e2411']} style={s.hero}>
           <SafeAreaView edges={['top']}>
             <FadeIn>
-              <Text style={s.heroEmoji}>🔐</Text>
+              <View style={s.markTile}><Image source={require('../../assets/logo-mark.png')} style={s.mark} resizeMode="contain" /></View>
               <Text style={s.heroTitle}>Store admin</Text>
               <Text style={[s.heroSub, { color: '#cbd5e1' }]}>Manage orders, deliveries and stock</Text>
             </FadeIn>
@@ -246,9 +252,12 @@ const s = StyleSheet.create({
   branchOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   branchName: { fontSize: font.md, fontWeight: '800', color: colors.ink },
   hero: { paddingHorizontal: 24, paddingBottom: 60, paddingTop: 20 },
-  heroEmoji: { fontSize: 48, marginTop: 10 },
+  logoTile: { alignSelf: 'center', backgroundColor: '#fff', borderRadius: radius.xl, paddingHorizontal: 22, paddingVertical: 16, marginTop: 10, marginBottom: 10 },
+  logo: { width: 190, height: 169 },
+  markTile: { alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: radius.lg, padding: 8, marginTop: 10 },
+  mark: { width: 48, height: 58 },
   heroTitle: { color: '#fff', fontSize: 34, fontWeight: '900', marginTop: 8, letterSpacing: -0.5 },
-  heroSub: { color: '#dcfce7', fontSize: font.lg, marginTop: 4 },
+  heroSub: { color: '#e8f5e9', fontSize: font.lg, marginTop: 4 },
   card: { backgroundColor: '#fff', marginHorizontal: 16, marginTop: -36, borderRadius: radius.xl, padding: 22, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 20, elevation: 4 },
   cardTitle: { fontSize: font.xl, fontWeight: '800', color: colors.ink, marginBottom: 18 },
   group: { fontSize: font.sm, fontWeight: '800', color: colors.primaryDark, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12 },

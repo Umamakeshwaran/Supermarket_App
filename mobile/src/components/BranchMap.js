@@ -29,7 +29,7 @@ function html(branches, selectedId, coords) {
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<style>html,body,#m{height:100%;margin:0} button{margin-top:6px;background:#0f9d58;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:700;font-size:14px}
+<style>html,body,#m{height:100%;margin:0} button{margin-top:6px;background:#2e7d32;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:700;font-size:14px}
 .dot{width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px #2563eb}</style></head>
 <body><div id="m"></div><script>
 var points=${JSON.stringify(points)}, me=${JSON.stringify(me)};
@@ -38,7 +38,7 @@ var map=L.map('m',{zoomControl:true});
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
 var bounds=[];
 points.forEach(function(p){
-  var color=p.selected?'#0f9d58':(p.closed?'#9ca3af':'#f59e0b');
+  var color=p.selected?'#2e7d32':(p.closed?'#9ca3af':'#f59e0b');
   var icon=L.divIcon({className:'',html:'<div style="font-size:30px;line-height:30px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))"><span style="background:'+color+';border-radius:50%;padding:2px 4px">🏬</span></div>',iconSize:[34,34],iconAnchor:[17,30],popupAnchor:[0,-26]});
   var mk=L.marker([p.lat,p.lng],{icon:icon}).addTo(map).bindPopup(p.popup);
   if(p.selected) mk.openPopup();

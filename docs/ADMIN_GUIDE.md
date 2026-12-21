@@ -4,7 +4,7 @@ Open the dashboard URL (for example `https://api.mpmart.in`) on a desktop, table
 
 ## Branches, managers and who sees what
 
-MPMart runs three branches (Anna Nagar, Velachery, Guduvanchery to start with). Each branch has its own products, prices, stock, offers, opening hours, delivery area and orders.
+Mohana Mart runs three branches (Anna Nagar, Velachery, Guduvanchery to start with). Each branch has its own products, prices, stock, offers, opening hours, delivery area and orders.
 
 - **Super Admin** sees every branch. Use the **branch selector at the top** of the dashboard (or the branch chips in the app) to look at *All branches* together or one branch. Only the Super Admin can add or edit products, categories, offers, delivery slots, settings, branches and staff.
 - **Branch manager** sees only their own branch: its orders, deliveries, stock, customers and reports. They can update order status and payments, change stock, change a product's price or availability *at their branch*, and set their branch's phone, hours and delivery switches.
@@ -47,11 +47,11 @@ At least one branch always stays open for orders. *Remove* deletes a branch with
 
   *Export CSV* downloads the same table. Branch managers see only their branch.
 
-## Admin in the MPMart app (phone)
+## Admin in the Mohana Mart app (phone)
 
-The MPMart app has a separate admin login, so you can run the store from your phone.
+The Mohana Mart app has a separate admin login, so you can run the store from your phone.
 
-1. Open MPMart. On the login screen tap **🔐 Store admin? Log in here** (below the customer login).
+1. Open Mohana Mart. On the login screen tap **🔐 Store admin? Log in here** (below the customer login).
 2. Sign in with the admin email and password (the same ones as the web dashboard).
 3. Allow notifications when asked. While you are logged in, **every new order, cancellation and low/out-of-stock alert arrives on the phone as a notification**, even when the app is closed. Tap one to open the order or the stock list.
 

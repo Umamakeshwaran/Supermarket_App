@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, FlatList, Linking, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Image, Alert, Animated, FlatList, Linking, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
@@ -318,7 +318,7 @@ export function InvoiceScreen({ route }) {
   const branchLines = [b.name && `${b.name}${b.code ? ` (Branch ${b.code})` : ''}`, [b.address, b.area && !String(b.address || '').includes(b.area) ? b.area : null, b.city].filter(Boolean).join(', ') + (b.pincode ? ` – ${b.pincode}` : ''), b.phone && `Phone ${b.phone}`].filter(Boolean);
   const share = () => {
     const lines = [
-      `MPMart · Order invoice ${o.orderNo}`,
+      `Mohana Mart · Order invoice ${o.orderNo}`,
       dateTime(o.createdAt),
       ...branchLines,
       '',
@@ -336,7 +336,7 @@ export function InvoiceScreen({ route }) {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }}>
       <View style={s.panel}>
-        <Text style={s.invBrand}>MPMart</Text>
+        <Image source={require('../../assets/logo.png')} style={{ width: 130, height: 116, marginLeft: -4, marginBottom: 8 }} resizeMode="contain" accessibilityLabel="Mohana Mart" />
         {branchLines.map((l, i) => <Text key={i} style={i ? s.cardMeta : s.invBranch}>{l}</Text>)}
         <View style={[s.rowBetween, { marginTop: 12 }]}>
           <View>

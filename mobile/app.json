@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MPMart",
+    "name": "Mohana Mart",
     "slug": "freshmart-supermarket",
     "scheme": "mpmart",
     "version": "1.0.0",
@@ -20,7 +20,8 @@
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0f9d58"
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#e8f5e9"
       },
       "permissions": [
         "POST_NOTIFICATIONS",
@@ -37,7 +38,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#0f9d58"
+          "color": "#2e7d32"
         }
       ],
       [
@@ -46,13 +47,13 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#0f9d58"
+          "backgroundColor": "#e8f5e9"
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "MPMart uses your location to find the nearest branch and show its products, prices and delivery options.",
+          "locationWhenInUsePermission": "Mohana Mart uses your location to find the nearest branch and show its products, prices and delivery options.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false
         }

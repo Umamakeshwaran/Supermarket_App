@@ -66,7 +66,7 @@ function SalesReport() {
                   <YAxis tickLine={false} axisLine={false} fontSize={12} width={56} tickFormatter={(v) => `₹${v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : v}`} />
                   <Tooltip formatter={(v) => inr(v)} />
                   <Legend />
-                  <Bar dataKey="gross_sales" name="Gross" fill="#0f9d58" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="gross_sales" name="Gross" fill="#2e7d32" radius={[6, 6, 0, 0]} />
                   <Bar dataKey="collected" name="Collected" fill="#2563eb" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>

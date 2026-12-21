@@ -85,7 +85,7 @@ const SLOTS = [
 ];
 
 const OFFERS = [
-  ['Fresh Fruit Fest', 'Up to 25% off on seasonal fruits', '25% OFF', '#16a34a', '🍓', 'Fruits'],
+  ['Fresh Fruit Fest', 'Up to 25% off on seasonal fruits', '25% OFF', '#2E7D32', '🍓', 'Fruits'],
   ['Free Delivery', 'On all regular orders above ₹499', 'FREE', '#2563eb', '🚚', null],
   ['Daily Essentials', 'Milk, eggs, bread & more at best prices', 'SAVE', '#f59e0b', '🥛', 'Dairy & Eggs'],
   ['Pantry Stock-up', 'Rice, atta & dals at lowest prices', 'BIG SAVE', '#9333ea', '🌾', 'Rice, Atta & Dals'],

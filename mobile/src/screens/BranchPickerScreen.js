@@ -36,7 +36,7 @@ export default function BranchPickerScreen({ navigation }) {
     try {
       const r = await detect({ ask: 'force' });
       if (!r.location) {
-        Alert.alert('Location not available', 'Allow location for MPMart in your phone settings, or pick a branch from the list. Branches are sorted using your delivery PIN code.');
+        Alert.alert('Location not available', 'Allow location for Mohana Mart in your phone settings, or pick a branch from the list. Branches are sorted using your delivery PIN code.');
       }
       setData(r);
     } catch (e) {
@@ -145,7 +145,7 @@ const s = StyleSheet.create({
   card: { backgroundColor: '#fff', borderRadius: radius.lg, padding: 16, borderWidth: 2, borderColor: 'transparent', ...shadow, shadowOpacity: 0.05, gap: 4 },
   cardOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   name: { fontSize: font.lg, fontWeight: '800', color: colors.ink, flexShrink: 1 },
-  pill: { fontSize: 11, fontWeight: '800', color: colors.primaryDark, backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
+  pill: { fontSize: 11, fontWeight: '800', color: colors.primaryDark, backgroundColor: '#e8f5e9', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   pillOn: { color: '#fff', backgroundColor: colors.primary },
   addr: { fontSize: font.sm, color: colors.ink2 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 4 },

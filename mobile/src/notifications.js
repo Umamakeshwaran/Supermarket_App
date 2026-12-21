@@ -24,7 +24,7 @@ export async function registerForPush(path = '/auth/me/push-token') {
         name: 'Orders and alerts',
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#0f9d58',
+        lightColor: '#2e7d32',
       });
     }
     if (!Device.isDevice) return null; // push tokens need a real device

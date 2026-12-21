@@ -258,7 +258,7 @@ export default function Products() {
                 {!branch && (
                   <div className="branch-chips" title="Branches that sell this product">
                     {p.branches.map((l) => (
-                      <span key={l.branchId} className={`chip ${l.isAvailable ? '' : 'off'}`}>{l.branchName.replace(/^MPMart\s+/i, '')}{l.isAvailable ? ` · ${l.stock}` : ''}</span>
+                      <span key={l.branchId} className={`chip ${l.isAvailable ? '' : 'off'}`}>{l.branchName.replace(/^(MPMart|Mohana Mart)\s+/i, '')}{l.isAvailable ? ` · ${l.stock}` : ''}</span>
                     ))}
                   </div>
                 )}

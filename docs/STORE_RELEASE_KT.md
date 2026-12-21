@@ -1,4 +1,4 @@
-# KT: Publishing the MPMart App to Google Play and the Apple App Store
+# KT: Publishing the Mohana Mart App to Google Play and the Apple App Store
 
 **Audience:** the developer or release manager who will take this project live.
 **Outcome:** the customer app (`mobile/`) published on the Google Play Store and Apple App Store, talking to the production API.
@@ -44,7 +44,7 @@ Important points:
 
 | Item | Example / notes |
 |---|---|
-| Final **app name** (≤30 chars) | `MPMart` (set in `mobile/app.json`). Search both stores and check trademarks for the name before the first upload. |
+| Final **app name** (≤30 chars) | `Mohana Mart` (set in `mobile/app.json`). Search both stores and check trademarks for the name before the first upload. |
 | **Bundle ID / package name** (permanent, cannot change after the first upload) | `in.yourcompany.mpmart` (reverse domain you own) |
 | Production **API URL** (HTTPS) | `https://api.yourdomain.in` |
 | **Privacy policy URL** | `https://api.yourdomain.in/privacy` (fill in `backend/public/privacy.html`) |
@@ -76,7 +76,7 @@ Change these fields:
 ```jsonc
 {
   "expo": {
-    "name": "MPMart",                       // name under the icon
+    "name": "Mohana Mart",                       // name under the icon
     "slug": "freshmart-supermarket",           // Expo project slug (linked to the EAS project; do not change)
     "scheme": "mpmart",
     "version": "1.0.0",                        // user-visible version
@@ -174,7 +174,7 @@ Console: <https://play.google.com/console>
 *All apps → Create app* → App name, default language **English (India)**, **App**, **Free**, accept the declarations.
 
 ### 6.2 Complete "Set up your app" (Dashboard checklist)
-| Section | What to enter for MPMart |
+| Section | What to enter for Mohana Mart |
 |---|---|
 | **App access** | *All or some functionality is restricted* → add the reviewer demo login (mobile + password) and instructions (§8.4) |
 | **Ads** | No, the app does not contain ads |
@@ -271,7 +271,7 @@ EAS can create an **App Store Connect API key** for you when asked, or sign in w
 ## 8. Store content kit (ready to paste, edit the brackets)
 
 ### 8.1 Listing text
-**App name:** `MPMart – Grocery Delivery` (adjust to your brand; ≤30 chars)
+**App name:** `Mohana Mart – Grocery Delivery` (adjust to your brand; ≤30 chars)
 
 **Short description (Play, ≤80):**
 `Fresh groceries delivered fast. Pay cash or UPI on delivery.`
@@ -335,7 +335,7 @@ Take them on a real device or emulator running a **production-like build with re
 - Google Data safety: *Data is encrypted in transit* → **Yes**. *Users can request deletion* → **Yes** (in-app + URL).
 - Apple App Privacy: *Used to track you* → **No** for everything. Categories: Contact Info (Name, Phone, Physical Address), Location (Coarse Location), Purchases, Identifiers (Device ID for push), Other (DOB). All *Linked to identity*, purpose *App Functionality*.
 
-**Location permission (needed for branches).** The app asks once, while in use only, with this text (set in `mobile/app.json` → `expo-location`): *"MPMart uses your location to find the nearest branch and show its products, prices and delivery options."* Background location is blocked. Apple reviewers check that the app still works when location is refused: it does, the branch is then suggested from the delivery PIN code and can be picked by hand. In Google Play Console there is no extra location declaration because background location is not used.
+**Location permission (needed for branches).** The app asks once, while in use only, with this text (set in `mobile/app.json` → `expo-location`): *"Mohana Mart uses your location to find the nearest branch and show its products, prices and delivery options."* Background location is blocked. Apple reviewers check that the app still works when location is refused: it does, the branch is then suggested from the delivery PIN code and can be picked by hand. In Google Play Console there is no extra location declaration because background location is not used.
 
 **Branch map.** The branch picker's Map tab draws OpenStreetMap tiles (no API key, nothing about the customer is sent beyond the map area being viewed). OpenStreetMap's free tile server is meant for light use; if the app gets heavy traffic, switch the tile URL in `mobile/src/components/BranchMap.js` to a paid provider (e.g. MapTiler, Stadia or Google Maps tiles) and keep the attribution.
 

@@ -67,7 +67,7 @@ io.on('connection', (socket) => {
 setIO(io);
 
 server.listen(config.port, () => {
-  console.log(`MPMart API listening on http://localhost:${config.port} (${config.env})`);
+  console.log(`Mohana Mart API listening on http://localhost:${config.port} (${config.env})`);
 });
 
 module.exports = { app, server };

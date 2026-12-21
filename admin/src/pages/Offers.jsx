@@ -3,7 +3,7 @@ import { api, optimistic } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field } from '../components/ui';
 import { useApp } from '../App';
 
-const EMPTY = { title: '', subtitle: '', badge: '', color: '#16a34a', emoji: '🎉', categoryId: '', branchId: '', isActive: true, sortOrder: 0 };
+const EMPTY = { title: '', subtitle: '', badge: '', color: '#2e7d32', emoji: '🎉', categoryId: '', branchId: '', isActive: true, sortOrder: 0 };
 
 export default function Offers() {
   const { data, error, loading, reload, setData } = useApi('/admin/offers');
@@ -72,7 +72,7 @@ export default function Offers() {
             <Field label="Subtitle" span><input value={edit.subtitle || ''} onChange={(e) => setEdit({ ...edit, subtitle: e.target.value })} /></Field>
             <Field label="Badge"><input value={edit.badge || ''} onChange={(e) => setEdit({ ...edit, badge: e.target.value })} placeholder="20% OFF" /></Field>
             <Field label="Emoji"><input value={edit.emoji || ''} maxLength={8} onChange={(e) => setEdit({ ...edit, emoji: e.target.value })} /></Field>
-            <Field label="Colour"><input type="color" value={edit.color || '#16a34a'} onChange={(e) => setEdit({ ...edit, color: e.target.value })} /></Field>
+            <Field label="Colour"><input type="color" value={edit.color || '#2e7d32'} onChange={(e) => setEdit({ ...edit, color: e.target.value })} /></Field>
             <Field label="Opens category">
               <select value={edit.categoryId} onChange={(e) => setEdit({ ...edit, categoryId: e.target.value })}>
                 <option value="">— None —</option>

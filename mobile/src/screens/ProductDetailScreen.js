@@ -57,7 +57,7 @@ export default function ProductDetailScreen({ navigation, route }) {
 const s = StyleSheet.create({
   hero: { backgroundColor: '#f1f8f4', alignItems: 'center', justifyContent: 'center', paddingVertical: 30, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
   off: { position: 'absolute', top: 16, left: 16, backgroundColor: colors.accent, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 },
-  offText: { color: '#fff', fontWeight: '900' },
+  offText: { color: colors.onAccent, fontWeight: '900' },
   body: { padding: 20 },
   name: { fontSize: font.xxl, fontWeight: '900', color: colors.ink },
   unit: { fontSize: font.md, color: colors.muted, marginTop: 4 },

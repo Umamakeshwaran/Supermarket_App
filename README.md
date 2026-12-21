@@ -1,4 +1,4 @@
-# MPMart: Supermarket Inventory & Delivery App
+# Mohana Mart: Supermarket Inventory & Delivery App
 
 A complete supermarket ordering system:
 

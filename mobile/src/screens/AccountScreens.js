@@ -56,7 +56,7 @@ export function AccountScreen({ navigation }) {
         <View style={s.card}>
           <Row icon="🗑️" label="Delete account" danger onPress={() => navigation.navigate('DeleteAccount')} />
         </View>
-        <Text style={[s.muted, { textAlign: 'center', fontSize: 11 }]}>MPMart v1.0.0 · {BASE_URL}</Text>
+        <Text style={[s.muted, { textAlign: 'center', fontSize: 11 }]}>Mohana Mart v1.0.0 · {BASE_URL}</Text>
       </ScrollView>
     </SafeAreaView>
   );

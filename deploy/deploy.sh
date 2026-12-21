@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy or update MPMart on your server from this computer (Git Bash, macOS or Linux).
+# Deploy or update Mohana Mart on your server from this computer (Git Bash, macOS or Linux).
 #
 #   SERVER=203.0.113.10 DOMAIN=api.mpmart.in ADMIN_EMAIL=you@example.com ./deploy/deploy.sh
 #

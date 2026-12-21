@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer, DefaultTheme, createNavigationContainerRef } from '@react-navigation/native';
@@ -53,7 +53,7 @@ function Tabs() {
         options={{
           tabBarIcon: (p) => <TabIcon emoji="🛒" {...p} />,
           tabBarBadge: cart.count ? cart.count : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.accent },
+          tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.onAccent, fontWeight: '800' },
         }}
       />
       <Tab.Screen name="Orders" component={OrdersScreen} options={{ tabBarIcon: (p) => <TabIcon emoji="🧾" {...p} /> }} />
@@ -62,7 +62,7 @@ function Tabs() {
   );
 }
 
-const ADMIN_DARK = '#1e293b';
+const ADMIN_DARK = colors.dark;
 
 function AdminTabs() {
   const insets = useSafeAreaInsets();
@@ -106,9 +106,9 @@ function Root() {
 
   if (!ready) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary }}>
-        <Text style={{ fontSize: 64 }}>🛒</Text>
-        <ActivityIndicator color="#fff" style={{ marginTop: 16 }} />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft }}>
+        <Image source={require('./assets/logo.png')} style={{ width: 220, height: 196 }} resizeMode="contain" accessibilityLabel="Mohana Mart" />
+        <ActivityIndicator color={colors.primary} style={{ marginTop: 16 }} />
       </View>
     );
   }

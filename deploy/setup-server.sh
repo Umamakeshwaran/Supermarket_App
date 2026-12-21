@@ -84,7 +84,7 @@ done
 curl -fsS http://127.0.0.1:4000/api/health && echo
 
 echo
-echo "MPMart is running. Dashboard and API: https://$DOMAIN"
+echo "Mohana Mart is running. Dashboard and API: https://$DOMAIN"
 if [ -n "$NEW_ADMIN_PASSWORD" ]; then
   echo "Super Admin login: $ADMIN_EMAIL"
   echo "Temporary password (shown once; change it in Settings after signing in): $NEW_ADMIN_PASSWORD"

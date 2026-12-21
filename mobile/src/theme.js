@@ -1,13 +1,19 @@
+// Brand palette, taken from the Mohana Mart logo: leaf green and handle orange.
+// White text is readable on primary (5.1:1) but not on accent, so use onAccent there.
 export const colors = {
-  primary: '#0f9d58',
-  primaryDark: '#0b8048',
-  primarySoft: '#e9f7ef',
-  accent: '#ff7a00',
-  ink: '#14212b',
-  ink2: '#4a5966',
-  muted: '#7b8a97',
-  line: '#e6eaee',
-  bg: '#f5f7f6',
+  primary: '#2e7d32',
+  primaryDark: '#1b5e20',
+  primarySoft: '#e8f5e9',
+  accent: '#f57c00',
+  accentSoft: '#fff3e0',
+  accentText: '#b45309',
+  onAccent: '#1f1300',
+  dark: '#17391b',
+  ink: '#16241a',
+  ink2: '#46564b',
+  muted: '#5f6f64',
+  line: '#e1e8e2',
+  bg: '#f6f9f5',
   card: '#ffffff',
   red: '#dc2626',
   redSoft: '#fee2e2',
@@ -23,7 +29,7 @@ export const radius = { sm: 10, md: 14, lg: 20, xl: 28 };
 export const font = { xs: 12, sm: 14, md: 16, lg: 18, xl: 22, xxl: 28 };
 
 export const shadow = {
-  shadowColor: '#0b2a1a',
+  shadowColor: '#17391b',
   shadowOpacity: 0.08,
   shadowRadius: 12,
   shadowOffset: { width: 0, height: 4 },
@@ -35,7 +41,7 @@ export const STATUS = {
   CONFIRMED: { label: 'Confirmed', color: colors.blue, bg: colors.blueSoft, icon: '✅' },
   PREPARING: { label: 'Preparing', color: '#7c3aed', bg: '#ede9fe', icon: '🧺' },
   OUT_FOR_DELIVERY: { label: 'Out for Delivery', color: '#0d9488', bg: '#ccfbf1', icon: '🛵' },
-  DELIVERED: { label: 'Delivered', color: '#15803d', bg: '#dcfce7', icon: '🎉' },
+  DELIVERED: { label: 'Delivered', color: '#2e7d32', bg: '#e8f5e9', icon: '🎉' },
   CANCELLED: { label: 'Cancelled', color: colors.red, bg: colors.redSoft, icon: '✖️' },
 };
 export const STATUS_FLOW = ['PENDING', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];

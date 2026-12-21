@@ -279,7 +279,7 @@ export const styles = StyleSheet.create({
   unit: { fontSize: font.xs, color: colors.muted, marginTop: 2 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
   discount: { position: 'absolute', top: 10, left: 10, zIndex: 2, backgroundColor: colors.accent, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 3 },
-  discountText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  discountText: { color: colors.onAccent, fontSize: 11, fontWeight: '800' },
   pill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
   pillText: { fontSize: font.xs, fontWeight: '700' },
   empty: { alignItems: 'center', justifyContent: 'center', padding: 40, gap: 8, flex: 1 },

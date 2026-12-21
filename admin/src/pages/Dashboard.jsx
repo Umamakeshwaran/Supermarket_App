@@ -81,15 +81,15 @@ export default function Dashboard() {
               <AreaChart data={chart} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0f9d58" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#0f9d58" stopOpacity={0} />
+                    <stop offset="0%" stopColor="#2e7d32" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#2e7d32" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e8ecef" />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} />
                 <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={(v) => `₹${v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : v}`} width={48} />
                 <Tooltip formatter={(v, n) => (n === 'sales' ? inr(v) : v)} />
-                <Area type="monotone" dataKey="sales" stroke="#0f9d58" strokeWidth={2.5} fill="url(#g)" />
+                <Area type="monotone" dataKey="sales" stroke="#2e7d32" strokeWidth={2.5} fill="url(#g)" />
               </AreaChart>
             </ResponsiveContainer>
           )}

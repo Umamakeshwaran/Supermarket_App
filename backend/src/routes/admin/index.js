@@ -37,7 +37,7 @@ router.use('/branches', invalidateOnWrite('branches'));
 
 router.get('/me', (req, res) => res.json({ admin: adminOut(req.admin) }));
 
-// The MPMart app sends this after an admin signs in on a phone (null on sign-out).
+// The Mohana Mart app sends this after an admin signs in on a phone (null on sign-out).
 router.put('/me/push-token', (req, res) => {
   const b = parse(z.object({ token: z.string().trim().max(200).nullable() }), req.body);
   // A phone gets one person's alerts: drop this token from anyone who used the phone before.

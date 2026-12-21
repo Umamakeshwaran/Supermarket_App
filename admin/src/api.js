@@ -1,4 +1,4 @@
-// Thin fetch wrapper for the MPMart API.
+// Thin fetch wrapper for the Mohana Mart API.
 export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'fm_admin_token';
 

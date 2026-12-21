@@ -1,4 +1,4 @@
-// Store admin screens inside the MPMart app: the day's numbers, orders (status, payment) and stock.
+// Store admin screens inside the Mohana Mart app: the day's numbers, orders (status, payment) and stock.
 // They use the same admin API as the web dashboard; anything not here (products, offers, delivery
 // slots, reports, settings) opens in the web dashboard from the More tab.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -75,7 +75,7 @@ function BranchBar() {
         return (
           <Pressable key={b.id || 'all'} onPress={() => setBranch(b.id)} style={[s.branchChip, on && s.branchChipOn]}
             accessibilityRole="button" accessibilityState={{ selected: on }}>
-            <Text style={[s.branchChipText, on && s.branchChipTextOn]}>{b.id ? b.name.replace(/^MPMart\s+/i, '') : '🏬 All'}</Text>
+            <Text style={[s.branchChipText, on && s.branchChipTextOn]}>{b.id ? b.name.replace(/^(MPMart|Mohana Mart)\s+/i, '') : '🏬 All'}</Text>
           </Pressable>
         );
       })}
@@ -174,7 +174,7 @@ export function AdminDashboardScreen({ navigation }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title={`Hello, ${admin?.name?.split(' ')[0] || 'Admin'} 👋`} subtitle={`MPMart · ${ab.branchName}`} />
+      <Header title={`Hello, ${admin?.name?.split(' ')[0] || 'Admin'} 👋`} subtitle={`Mohana Mart · ${ab.branchName}`} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={refresher(h)}>
         <ErrorNote message={h.error} onRetry={h.reload} />
         {!d && !h.error ? <Loading /> : null}
@@ -211,7 +211,7 @@ export function AdminDashboardScreen({ navigation }) {
                   {d.lowStock.map((p) => (
                     <Pressable key={p.id} onPress={() => navigation.navigate('AdminStock', { filter: p.stock <= 0 ? 'out' : 'low', at: Date.now() })} style={s.lowRow}>
                       <Text style={{ fontSize: 20 }}>{p.emoji || '📦'}</Text>
-                      <Text style={s.lowName} numberOfLines={1}>{p.name}{!ab.branchId && p.branch_name ? ` · ${p.branch_name.replace(/^MPMart\s+/i, '')}` : ''}</Text>
+                      <Text style={s.lowName} numberOfLines={1}>{p.name}{!ab.branchId && p.branch_name ? ` · ${p.branch_name.replace(/^(MPMart|Mohana Mart)\s+/i, '')}` : ''}</Text>
                       <Text style={[s.lowQty, { color: p.stock <= 0 ? colors.red : colors.amber }]}>
                         {p.stock <= 0 ? 'Out' : `${p.stock} left`}
                       </Text>
@@ -673,13 +673,13 @@ export function AdminPasswordScreen({ navigation }) {
 }
 
 const s = StyleSheet.create({
-  header: { backgroundColor: '#1e293b', paddingHorizontal: 20, paddingBottom: 16, paddingTop: 8 },
+  header: { backgroundColor: colors.dark, paddingHorizontal: 20, paddingBottom: 16, paddingTop: 8 },
   headerTitle: { color: '#fff', fontSize: font.xl, fontWeight: '900', marginTop: 8 },
   headerSub: { color: '#cbd5e1', fontSize: font.sm, marginTop: 2 },
   branchChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)' },
   branchChipOn: { backgroundColor: '#fff' },
   branchChipText: { color: '#e2e8f0', fontSize: font.sm, fontWeight: '700' },
-  branchChipTextOn: { color: '#1e293b' },
+  branchChipTextOn: { color: colors.dark },
   branchFixed: { alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)' },
   branchFixedText: { color: '#fff', fontSize: font.sm, fontWeight: '800' },
   orderBranch: { fontSize: font.xs, fontWeight: '700', color: colors.primaryDark, marginTop: 2 },
@@ -703,7 +703,7 @@ const s = StyleSheet.create({
   search: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 14, paddingVertical: 11, fontSize: font.md, color: colors.ink },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1.5, borderColor: colors.line },
-  chipOn: { backgroundColor: '#1e293b', borderColor: '#1e293b' },
+  chipOn: { backgroundColor: colors.dark, borderColor: colors.dark },
   chipText: { fontSize: font.sm, fontWeight: '700', color: colors.ink2 },
   chipTextOn: { color: '#fff' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

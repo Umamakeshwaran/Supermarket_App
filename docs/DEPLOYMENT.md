@@ -63,7 +63,7 @@ cd Supermarket_App
 cp backend/.env.example backend/.env
 nano backend/.env           # set the production values from the checklist
 sudo docker compose up -d --build
-sudo docker compose logs -f # should print "MPMart API listening on ..."
+sudo docker compose logs -f # should print "Mohana Mart API listening on ..."
 ```
 
 The container runs the seed (safe, idempotent) and then the server. Data lives in the `mpmart-data` Docker volume.

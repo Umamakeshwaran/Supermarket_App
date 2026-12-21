@@ -240,9 +240,9 @@ addColumn('offers', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASC
 // First start with branches: create three starter branches, give every existing product to all of them
 // at today's price and stock, and put existing orders, stock history and alerts under the first branch.
 const STARTER_BRANCHES = [
-  ['MPMart Anna Nagar', '2nd Avenue, Anna Nagar', 'Anna Nagar', 'Chennai', '600040', '+91 98765 43210', 13.085, 80.2101],
-  ['MPMart Velachery', '100 Feet Road, Velachery', 'Velachery', 'Chennai', '600042', '+91 98765 43211', 12.9791, 80.2209],
-  ['MPMart Guduvanchery', 'GST Road, Guduvanchery', 'Guduvanchery', 'Chengalpattu', '603202', '+91 98765 43212', 12.845, 80.06],
+  ['Mohana Mart Anna Nagar', '2nd Avenue, Anna Nagar', 'Anna Nagar', 'Chennai', '600040', '+91 98765 43210', 13.085, 80.2101],
+  ['Mohana Mart Velachery', '100 Feet Road, Velachery', 'Velachery', 'Chennai', '600042', '+91 98765 43211', 12.9791, 80.2209],
+  ['Mohana Mart Guduvanchery', 'GST Road, Guduvanchery', 'Guduvanchery', 'Chengalpattu', '603202', '+91 98765 43212', 12.845, 80.06],
 ];
 if (!db.prepare('SELECT 1 FROM branches LIMIT 1').get()) {
   db.exec('BEGIN');
@@ -328,7 +328,7 @@ db.exec('PRAGMA optimize');
 }
 
 const DEFAULT_SETTINGS = {
-  store_name: 'MPMart Supermarket',
+  store_name: 'Mohana Mart',
   store_phone: '+91 98765 43210',
   store_upi_id: 'mpmart@upi',
   store_open_time: '07:00',
@@ -345,8 +345,13 @@ const DEFAULT_SETTINGS = {
 };
 const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
 for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);
-// Rebrand FreshMart -> MPMart: update the old defaults only if the store never changed them.
-db.exec("UPDATE settings SET value = 'MPMart Supermarket' WHERE key = 'store_name' AND value = 'FreshMart Supermarket'");
+// Rebrand to Mohana Mart: rename the old default store and starter branches only if they were never changed.
+db.exec(`
+  UPDATE settings SET value = 'Mohana Mart' WHERE key = 'store_name' AND value IN ('FreshMart Supermarket', 'MPMart Supermarket');
+  UPDATE branches SET name = replace(name, 'MPMart ', 'Mohana Mart ')
+    WHERE name IN ('MPMart Anna Nagar', 'MPMart Velachery', 'MPMart Guduvanchery');
+  UPDATE offers SET color = '#2E7D32' WHERE lower(color) = '#16a34a'; -- old theme green
+`);
 db.exec("UPDATE settings SET value = 'mpmart@upi' WHERE key = 'store_upi_id' AND value = 'freshmart@upi'");
 
 /** Run fn inside a transaction; rolls back on throw. */

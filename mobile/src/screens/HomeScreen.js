@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { Image, FlatList, RefreshControl, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -69,18 +69,23 @@ export default function HomeScreen({ navigation }) {
         contentContainerStyle={{ paddingBottom: 110 }}
         {...lazy.scrollProps}
       >
-        <LinearGradient colors={['#16a34a', '#0f9d58']} style={s.header}>
+        <LinearGradient colors={['#2e7d32', '#1b5e20']} style={s.header}>
           <SafeAreaView edges={['top']}>
-            <Text style={s.hello}>{greeting()},</Text>
-            <Text style={s.name}>{user?.name?.split(' ')[0]} 👋</Text>
+            <View style={s.top}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.hello}>{greeting()},</Text>
+                <Text style={s.name} numberOfLines={1}>{user?.name?.split(' ')[0]} 👋</Text>
+              </View>
+              <View style={s.logoTile}><Image source={require('../../assets/logo-mark.png')} style={s.logo} resizeMode="contain" accessibilityLabel="Mohana Mart" /></View>
+            </View>
             <Tap onPress={() => navigation.navigate('BranchPicker')} style={s.branch} accessibilityLabel="Change branch">
               <Text style={s.branchIcon}>🏬</Text>
               <View style={{ flex: 1 }}>
                 <Text style={s.branchLabel}>Shopping from</Text>
-                <Text style={s.branchName} numberOfLines={1}>{branch ? branch.name : 'Choose a branch'}</Text>
+                <Text style={s.branchName} numberOfLines={1}>{branch ? branch.name.replace(/^Mohana Mart\s+/i, '') : 'Choose a branch'}</Text>
                 {branch && (
                   <Text style={s.branchMeta} numberOfLines={1}>
-                    {branch.area || branch.city}{branch.distanceKm != null ? ` · ${branch.distanceKm} km` : ''} · {branch.openTime}–{branch.closeTime}
+                    {branch.name.endsWith(branch.area) ? branch.city : branch.area || branch.city}{branch.distanceKm != null ? ` · ${branch.distanceKm} km` : ''} · {branch.openTime}–{branch.closeTime}
                   </Text>
                 )}
               </View>
@@ -198,8 +203,11 @@ export default function HomeScreen({ navigation }) {
 }
 
 const s = StyleSheet.create({
-  header: { paddingHorizontal: 18, paddingBottom: 22, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
-  hello: { color: '#dcfce7', fontSize: font.md, marginTop: 8 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 },
+  logoTile: { backgroundColor: '#fff', borderRadius: radius.md, paddingHorizontal: 8, paddingVertical: 5 },
+  logo: { width: 36, height: 43 },
+  header: { borderBottomWidth: 4, borderBottomColor: colors.accent, paddingHorizontal: 18, paddingBottom: 22, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
+  hello: { color: '#e8f5e9', fontSize: font.md, marginTop: 8 },
   name: { color: '#fff', fontSize: font.xxl, fontWeight: '900' },
   addr: { flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 8 },
   branch: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
@@ -208,11 +216,11 @@ const s = StyleSheet.create({
   closedTitle: { color: '#92400e', fontWeight: '900', fontSize: font.md },
   closedText: { color: '#92400e', fontSize: font.sm },
   closedLink: { color: '#b45309', fontWeight: '800', fontSize: font.sm, marginTop: 2 },
-  branchLabel: { color: '#dcfce7', fontSize: font.xs, fontWeight: '700' },
+  branchLabel: { color: '#e8f5e9', fontSize: font.xs, fontWeight: '700' },
   branchName: { color: '#fff', fontSize: font.md, fontWeight: '900' },
-  branchMeta: { color: '#ecfdf5', fontSize: font.xs },
+  branchMeta: { color: '#e8f5e9', fontSize: font.xs },
   addrText: { color: '#fff', fontSize: font.sm, flexShrink: 1 },
-  addrChange: { color: '#fde68a', fontWeight: '800', fontSize: font.sm },
+  addrChange: { color: '#fff3e0', fontWeight: '800', fontSize: font.sm },
   search: { backgroundColor: '#fff', borderRadius: radius.md, padding: 15, marginTop: 14, ...shadow },
   searchText: { color: colors.muted, fontSize: font.md },
   freeBanner: { marginHorizontal: 16, marginTop: 16, backgroundColor: colors.primarySoft, borderRadius: radius.md, padding: 12, borderWidth: 1, borderColor: '#bbf7d0' },

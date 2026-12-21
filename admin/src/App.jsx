@@ -160,9 +160,9 @@ function Shell({ admin, onLogout }) {
       <div className={`shell ${menuOpen ? 'menu-open' : ''}`}>
         <aside className="sidebar">
           <div className="brand">
-            <span className="brand-logo">🛒</span>
+            <span className="brand-logo"><img src="/logo-mark.svg" alt="" /></span>
             <div>
-              <strong>MPMart</strong>
+              <strong>Mohana <em>Mart</em></strong>
               <small>{isSuper ? 'Super Admin' : `Manager · ${admin.branchName || 'Branch'}`}</small>
             </div>
           </div>

@@ -63,7 +63,7 @@ The Mohana Mart app has a separate admin login, so you can run the store from yo
 | 🏬 Branch chips | Super Admin: tap *All* or a branch at the top of Dashboard, Orders and Stock. Managers always see their own branch. |
 | ⚙️ More | Open the full web dashboard (products, photos, offers, delivery slots, reports, settings), change password, log out. |
 
-Lists refresh every 20 seconds while open, and on pull-down. Logging out stops alerts on that phone. A phone gets alerts for one person only: if a customer logs in on it afterwards, the admin alerts stop there.
+Dashboard, Orders, Stock and an open order refresh every 30 seconds while on screen, when you return to the app, and on pull-down. The time of the last refresh is shown at the top of each list. Logging out stops alerts on that phone. A phone gets alerts for one person only: if a customer logs in on it afterwards, the admin alerts stop there.
 
 ## First-time setup (15 minutes)
 

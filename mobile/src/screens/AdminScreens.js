@@ -3,7 +3,7 @@
 // slots, reports, settings) opens in the web dashboard from the More tab.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl,
+  Alert, AppState, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { Button, Empty, ErrorNote, Input, Loading, ProductImage, StatusPill, Tap } from '../components/ui';
 import { colors, dateLabel, dateTime, font, inr, radius, shadow, STATUS } from '../theme';
 
-const REFRESH_MS = 20000; // while a screen is open, check for new orders every 20 seconds
+const REFRESH_MS = 30000; // while an admin screen is open, reload it every 30 seconds
 
 // ---------------------------------------------------------------- Branch filter
 // The Super Admin can look at all branches together or one branch; the choice is shared by every
@@ -83,47 +83,68 @@ function BranchBar() {
   );
 }
 
-/** Load an admin API path when the screen opens, on pull-to-refresh, and every REFRESH_MS while open. */
-function useAdminData(path, { poll = true } = {}) {
-  const [data, setData] = useState(null);
+/**
+ * Load an admin API path when the screen opens, on pull-to-refresh, every REFRESH_MS while it is open,
+ * and when the app comes back from the background (phones pause timers there).
+ */
+function useAdminData(path) {
+  const [data, setDataState] = useState(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState(null);
   const pathRef = useRef(path);
   pathRef.current = path;
+  const seq = useRef(0); // only the newest load may change the screen
+  const loading = useRef(0);
+  const hold = useRef(false); // true while a change is being saved: skip automatic refreshes
 
   const load = useCallback(async (manual = false) => {
+    const n = ++seq.current;
+    loading.current += 1;
     if (manual) setRefreshing(true);
     try {
       const d = await api(pathRef.current);
-      setData(d);
+      if (n !== seq.current) return;
+      setDataState(d);
+      setUpdatedAt(new Date());
       setError('');
     } catch (e) {
-      setError(e.message);
+      if (n === seq.current) setError(e.message);
     } finally {
-      setRefreshing(false);
+      loading.current -= 1;
+      if (manual) setRefreshing(false);
     }
+  }, []);
+
+  // A change made on this screen wins over a load that started before it.
+  const setData = useCallback((next) => {
+    seq.current += 1;
+    setDataState(next);
   }, []);
 
   // Runs when the screen comes into view and again whenever the filter or search (path) changes.
   useFocusEffect(
     useCallback(() => {
       load();
-      if (!poll) return undefined;
-      const t = setInterval(load, REFRESH_MS);
-      return () => clearInterval(t);
-    }, [load, poll, path])
+      const t = setInterval(() => { if (!hold.current && !loading.current) load(); }, REFRESH_MS);
+      const app = AppState.addEventListener('change', (st) => { if (st === 'active' && !hold.current) load(); });
+      return () => { clearInterval(t); app.remove(); };
+    }, [load, path])
   );
 
-  return { data, setData, error, refreshing, reload: () => load(true) };
+  return { data, setData, error, refreshing, updatedAt, hold, reload: () => load(true) };
 }
+
+const updatedText = (at) => (at ? `Updated ${at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}` : '');
 
 const refresher = (h) => <RefreshControl refreshing={h.refreshing} onRefresh={h.reload} colors={[colors.primary]} tintColor={colors.primary} />;
 
-function Header({ title, subtitle, branches = true }) {
+function Header({ title, subtitle, updatedAt, branches = true }) {
   return (
     <SafeAreaView edges={['top']} style={s.header}>
       <Text style={s.headerTitle}>{title}</Text>
       {subtitle ? <Text style={s.headerSub}>{subtitle}</Text> : null}
+      {updatedAt ? <Text style={s.headerSub}>{updatedText(updatedAt)}</Text> : null}
       {branches ? <BranchBar /> : null}
     </SafeAreaView>
   );
@@ -174,7 +195,7 @@ export function AdminDashboardScreen({ navigation }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title={`Hello, ${admin?.name?.split(' ')[0] || 'Admin'} 👋`} subtitle={`Mohana Mart · ${ab.branchName}`} />
+      <Header title={`Hello, ${admin?.name?.split(' ')[0] || 'Admin'} 👋`} subtitle={`Mohana Mart · ${ab.branchName}`} updatedAt={h.updatedAt} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={refresher(h)}>
         <ErrorNote message={h.error} onRetry={h.reload} />
         {!d && !h.error ? <Loading /> : null}
@@ -259,7 +280,7 @@ export function AdminOrdersScreen({ navigation, route }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title="Orders" />
+      <Header title="Orders" updatedAt={h.updatedAt} />
       <View style={s.searchWrap}>
         <TextInput value={search} onChangeText={setSearch} placeholder="Search order no., name or mobile" placeholderTextColor={colors.muted}
           style={s.search} autoCorrect={false} returnKeyType="search" />
@@ -307,7 +328,7 @@ const NEXT_LABEL = {
 
 export function AdminOrderDetailScreen({ route, navigation }) {
   const id = route.params.id;
-  const h = useAdminData(`/admin/orders/${id}`, { poll: false });
+  const h = useAdminData(`/admin/orders/${id}`);
   const [busy, setBusy] = useState('');
   const d = h.data;
 
@@ -319,6 +340,7 @@ export function AdminOrderDetailScreen({ route, navigation }) {
   const act = async (key, patch, request, done) => {
     const before = h.data;
     setBusy(key);
+    h.hold.current = true;
     h.setData((cur) => ({ ...cur, order: { ...cur.order, ...patch } }));
     try {
       const r = await request();
@@ -329,6 +351,7 @@ export function AdminOrderDetailScreen({ route, navigation }) {
       h.setData(before);
       Alert.alert('Could not update', e.message);
     } finally {
+      h.hold.current = false;
       setBusy('');
     }
   };
@@ -483,7 +506,7 @@ export function AdminStockScreen({ route }) {
 
   const qs = [filter && `stock=${filter}`, term && `search=${encodeURIComponent(term)}`].filter(Boolean).join('&');
   const ab = useAdminBranch();
-  const h = useAdminData(ab.withBranch(`/admin/inventory${qs ? `?${qs}` : ''}`), { poll: false });
+  const h = useAdminData(ab.withBranch(`/admin/inventory${qs ? `?${qs}` : ''}`));
 
   // One row per product per branch: the stock of each branch is kept separately.
   const saved = (product) =>
@@ -491,7 +514,7 @@ export function AdminStockScreen({ route }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Header title="Stock" />
+      <Header title="Stock" updatedAt={h.updatedAt} />
       <View style={s.searchWrap}>
         <TextInput value={search} onChangeText={setSearch} placeholder="Search products" placeholderTextColor={colors.muted}
           style={s.search} autoCorrect={false} returnKeyType="search" />

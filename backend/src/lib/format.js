@@ -64,6 +64,7 @@ function user(u) {
     dob: u.dob,
     branchId: u.branch_id ?? null,
     branchName: u.branch_name ?? undefined,
+    offerAlerts: u.offer_alerts === undefined ? undefined : !!u.offer_alerts,
     location: u.lat !== null && u.lat !== undefined ? { lat: u.lat, lng: u.lng } : null,
     isActive: u.is_active === undefined ? true : !!u.is_active,
     createdAt: u.created_at,

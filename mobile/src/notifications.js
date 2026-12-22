@@ -5,8 +5,9 @@ import Constants from 'expo-constants';
 import { api } from './api';
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
+  handleNotification: async (n) => ({
+    // With the app open, a new offer shows as the in-app pop-up instead of a banner.
+    shouldShowBanner: n.request.content.data?.type !== 'OFFER',
     shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: false,
@@ -25,6 +26,11 @@ export async function registerForPush(path = '/auth/me/push-token') {
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#2e7d32',
+      });
+      await Notifications.setNotificationChannelAsync('offers', {
+        name: 'Offers',
+        importance: Notifications.AndroidImportance.HIGH,
+        lightColor: '#f57c00',
       });
     }
     if (!Device.isDevice) return null; // push tokens need a real device

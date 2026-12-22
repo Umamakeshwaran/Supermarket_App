@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -20,7 +20,16 @@ function Row({ icon, label, onPress, danger }) {
 
 export function AccountScreen({ navigation }) {
   const { branch } = useBranch();
-  const { user, logout } = useAuth();
+  const { user, setUser, logout } = useAuth();
+  const setAlerts = async (enabled) => {
+    setUser({ ...user, offerAlerts: enabled }); // switch at once, undo if the server refuses
+    try {
+      setUser((await api('/auth/me/offer-alerts', { method: 'PUT', body: { enabled } })).user);
+    } catch (e) {
+      setUser({ ...user });
+      Alert.alert('Could not change this', e.message);
+    }
+  };
   const a = user.address;
   const confirmLogout = () => Alert.alert('Log out?', '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: logout }]);
   return (
@@ -49,6 +58,11 @@ export function AccountScreen({ navigation }) {
           <Row icon="✏️" label="Edit profile & address" onPress={() => navigation.navigate('EditProfile')} />
           <Row icon="🏬" label={`Your branch: ${branch?.name || 'choose one'}`} onPress={() => navigation.navigate('BranchPicker')} />
           <Row icon="🧾" label="My orders" onPress={() => navigation.navigate('Orders')} />
+          <View style={s.row}>
+            <Text style={{ fontSize: 22 }}>🔔</Text>
+            <Text style={s.rowLabel}>Offer notifications</Text>
+            <Switch value={user.offerAlerts !== false} onValueChange={setAlerts} trackColor={{ true: colors.primary }} thumbColor="#fff" accessibilityLabel="Offer notifications" />
+          </View>
           <Row icon="🔒" label="Change password" onPress={() => navigation.navigate('ChangePassword')} />
           <Row icon="📄" label="Privacy policy" onPress={() => Linking.openURL(`${BASE_URL}/privacy`)} />
           <Row icon="🚪" label="Log out" danger onPress={confirmLogout} />

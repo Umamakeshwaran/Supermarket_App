@@ -129,6 +129,8 @@ During the first `eas build -p ios`, answer **Yes** when EAS offers to create an
    ```
 Guide: <https://docs.expo.dev/push-notifications/fcm-credentials/>
 
+**Offer notifications.** Offers are promotional. Apple (guideline 4.5.4) allows promotional pushes only if customers have agreed to them in the app and can switch them off. The switch exists (*Account → Offer notifications*) but is on by default, so add an "I'd like offers" choice before submitting to the App Store.
+
 ### 4.3 Test a push
 Install a build (not Expo Go), log in, then change the order's status in the admin dashboard. You can also send a test with <https://expo.dev/notifications> using the token stored in the `users.push_token` column.
 

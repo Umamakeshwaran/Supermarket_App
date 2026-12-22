@@ -124,6 +124,22 @@ router.get('/products/:id', (req, res) => {
   res.json({ product: fmt.product(row) });
 });
 
+// The newest offer customers were told about (last 3 days) at this branch; the app shows it once as a pop-up.
+router.get('/offers/announcement', (req, res) => {
+  const b = requestBranch(req);
+  const since = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+  const o = q.get(
+    'SELECT * FROM offers WHERE is_active = 1 AND notified_at > ? AND (branch_id IS NULL OR branch_id = ?) ORDER BY notified_at DESC LIMIT 1',
+    since, b.id
+  );
+  res.json({
+    offer: o ? {
+      id: o.id, title: o.title, subtitle: o.subtitle, badge: o.badge, color: o.color, emoji: o.emoji,
+      categoryId: o.category_id, notifiedAt: o.notified_at,
+    } : null,
+  });
+});
+
 router.get('/offers', (req, res) => {
   revalidate(res);
   const b = requestBranch(req);

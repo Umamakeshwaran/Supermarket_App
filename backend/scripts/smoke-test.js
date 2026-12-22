@@ -91,6 +91,22 @@ const ok = (msg) => console.log('  ✔', msg);
   if (!(await call('GET', '/offers')).offers.some((o) => o.id === offer.id)) throw new Error('new offer not visible (stale cache)');
   await call('DELETE', `/admin/offers/${offer.id}`, null, a);
   if ((await call('GET', '/offers')).offers.some((o) => o.id === offer.id)) throw new Error('deleted offer still visible (stale cache)');
+  // Offer announcements: only when asked, newest first, scoped to the branch, gone when switched off
+  const latest = async (branch) => (await call('GET', `/offers/announcement?branch=${branch}`)).offer;
+  const quiet = await call('POST', '/admin/offers', { title: 'Quiet offer', isActive: true }, a);
+  if (quiet.notified || (await latest(1))?.id === quiet.offer.id) throw new Error('offer announced without being asked');
+  const loud = await call('PUT', `/admin/offers/${quiet.offer.id}`, { title: 'Loud offer', isActive: true, categoryId: pubCats[0].id, notify: true }, a);
+  const shown = await latest(1);
+  if (!loud.notified || shown?.id !== quiet.offer.id || shown.categoryId !== pubCats[0].id || !shown.notifiedAt) throw new Error('offer not announced after update');
+  let again = 0;
+  try { await call('POST', `/admin/offers/${quiet.offer.id}/notify`, {}, a); } catch { again = 1; }
+  if (!again) throw new Error('same offer sent twice within a minute');
+  const local = await call('POST', '/admin/offers', { title: 'Branch 2 offer', isActive: true, branchId: 2, notify: true }, a);
+  if ((await latest(2))?.id !== local.offer.id || (await latest(1))?.id !== quiet.offer.id) throw new Error('branch offer shown at the wrong branch');
+  const hidden = await call('PUT', `/admin/offers/${local.offer.id}`, { title: 'Branch 2 offer', isActive: false, branchId: 2, notify: true }, a);
+  if (hidden.notified || (await latest(2))?.id === local.offer.id) throw new Error('inactive offer still announced');
+  for (const id of [quiet.offer.id, local.offer.id]) await call('DELETE', `/admin/offers/${id}`, null, a);
+  ok(`offer announcements (all: ${loud.notified.customers} customers, branch 2: ${local.notified.customers})`);
   const oldName = (await call('GET', '/store')).name;
   const saved = await call('PUT', '/admin/settings', { store_name: 'Smoke Store' }, a);
   if (saved.settings.store_name !== 'Smoke Store' || (await call('GET', '/store')).name !== 'Smoke Store') throw new Error('settings change not visible (stale cache)');

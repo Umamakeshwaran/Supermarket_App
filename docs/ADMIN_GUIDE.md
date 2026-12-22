@@ -72,6 +72,11 @@ Lists refresh every 20 seconds while open, and on pull-down. Logging out stops a
 3. **Categories**: rename or add aisles; pick an emoji or upload an image and a tile colour.
 4. **Products**: edit sample products or add your own: name, category, unit (e.g. `1 kg`), selling price, MRP, stock, low-stock alert level, max per order, image (upload a square JPG/PNG under 5 MB), *Featured* and *Visible* switches.
 5. **Offers**: the colourful banners at the top of the app's home screen. Link each one to a category.
+   - **Notify customers**: when you add or edit an offer, *🔔 Notify all customers when I save* is ticked. Saving sends a phone notification and shows a pop-up in the app; tapping either opens the offer's products (its category, or every discounted product when no category is chosen). Untick it for small fixes such as spelling.
+   - An offer for one branch goes only to that branch's customers. Inactive offers are never sent.
+   - *🔔 Notify* on an offer card sends it again without editing. The card shows when it was last sent.
+   - The pop-up appears once per customer, for up to 3 days. Customers can switch offers off in the app (*Account → Offer notifications*); order updates still arrive.
+   - Phone notifications need Firebase set up once (see STORE_RELEASE_KT.md §4). The pop-up inside the app works without it.
 6. Allow **browser notifications** when asked, and keep the dashboard open on the counter PC/tablet during store hours.
 
 ## When a new order arrives

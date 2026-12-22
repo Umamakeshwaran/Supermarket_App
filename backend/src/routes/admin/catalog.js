@@ -8,6 +8,7 @@ const { q, tx } = require('../../db');
 const { parse, z, bool, HttpError } = require('../../lib/http');
 const fmt = require('../../lib/format');
 const { adjustStock, stockAlert } = require('../../lib/orders');
+const { announceOffer } = require('../../lib/notify');
 const { adminBranch, assertBranchAccess, requireSuper, isSuper, getBranch, allBranches } = require('../../lib/branches');
 
 const router = express.Router();
@@ -410,12 +411,21 @@ const offerSchema = z.object({
   branchId: z.coerce.number().int().positive().nullable().optional(), // empty = shown at every branch
   isActive: bool.default(true),
   sortOrder: z.coerce.number().int().default(0),
+  notify: bool.default(false), // tell customers about it (ignored while the offer is not active)
 });
 const offerOut = (o) => ({
   id: o.id, title: o.title, subtitle: o.subtitle, badge: o.badge, color: o.color, emoji: o.emoji,
   categoryId: o.category_id, productId: o.product_id, branchId: o.branch_id ?? null, branchName: getBranch(o.branch_id)?.name || null,
-  isActive: !!o.is_active, sortOrder: o.sort_order,
+  isActive: !!o.is_active, sortOrder: o.sort_order, notifiedAt: o.notified_at || null,
 });
+const getOffer = (id) => q.get('SELECT * FROM offers WHERE id = ?', id);
+
+/** Answer with the saved offer and, when asked, tell customers about it. */
+function offerSaved(res, id, notify, status = 200) {
+  const row = getOffer(id);
+  const notified = notify && row.is_active ? announceOffer(row) : null;
+  res.status(status).json({ offer: offerOut(getOffer(id)), notified });
+}
 
 router.get('/offers', (req, res) => {
   const branchId = adminBranch(req);
@@ -431,7 +441,7 @@ router.post('/offers', requireSuper, (req, res) => {
     'INSERT INTO offers (title, subtitle, badge, color, emoji, category_id, product_id, branch_id, is_active, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     b.title, b.subtitle, b.badge, b.color, b.emoji, b.categoryId, b.productId, b.branchId ?? null, b.isActive, b.sortOrder
   );
-  res.status(201).json({ offer: offerOut(q.get('SELECT * FROM offers WHERE id = ?', info.lastInsertRowid)) });
+  offerSaved(res, info.lastInsertRowid, b.notify, 201);
 });
 
 router.put('/offers/:id', requireSuper, (req, res) => {
@@ -441,9 +451,17 @@ router.put('/offers/:id', requireSuper, (req, res) => {
     'UPDATE offers SET title = ?, subtitle = ?, badge = ?, color = ?, emoji = ?, category_id = ?, product_id = ?, branch_id = ?, is_active = ?, sort_order = ? WHERE id = ?',
     b.title, b.subtitle, b.badge, b.color, b.emoji, b.categoryId, b.productId, b.branchId ?? null, b.isActive, b.sortOrder, id
   );
-  const row = q.get('SELECT * FROM offers WHERE id = ?', id);
+  if (!getOffer(id)) throw new HttpError(404, 'Offer not found');
+  offerSaved(res, id, b.notify);
+});
+
+// Send (or send again) the notification for an offer without editing it.
+router.post('/offers/:id/notify', requireSuper, (req, res) => {
+  const row = getOffer(Number(req.params.id));
   if (!row) throw new HttpError(404, 'Offer not found');
-  res.json({ offer: offerOut(row) });
+  if (!row.is_active) throw new HttpError(400, 'This offer is not active. Make it active first.');
+  if (row.notified_at && Date.now() - Date.parse(row.notified_at) < 60000) throw new HttpError(409, 'Customers were told about this offer less than a minute ago');
+  offerSaved(res, row.id, true);
 });
 
 router.delete('/offers/:id', requireSuper, (req, res) => {

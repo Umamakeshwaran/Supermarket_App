@@ -20,6 +20,7 @@ Money values are numbers in ₹. Dates are `YYYY-MM-DD` in IST; timestamps are I
 | GET | `/categories` | Active categories with product counts at the branch |
 | GET | `/products` | Only products sold at the branch, with its price, MRP and stock. Query: `ids=1,2,3` (re-price a cart), `search`, `search`, `category`, `featured=true`, `inStock=true`, `onOffer=true`, `minPrice`, `maxPrice`, `sort` (`popular`, `price_asc`, `price_desc`, `discount`, `name`, `newest`) |
 | GET | `/products/:id` | One product at the branch; `404` if that branch does not sell it |
+| GET | `/offers/announcement` | Newest active offer announced in the last 3 days at this branch: `{ offer: {id, title, subtitle, badge, color, emoji, categoryId, notifiedAt} \| null }`. The app shows it once as a pop-up |
 | GET | `/offers` | Active offers for all branches plus the branch's own |
 | GET | `/delivery/options` | `branch`, then `immediate {available, etaMinutes, reason, charge}` and `regular {charge, freeAbove, days[{date, available, closed, slots[{id,label,startTime,endTime,remaining,available}]}]}` |
 
@@ -33,6 +34,7 @@ Money values are numbers in ₹. Dates are `YYYY-MM-DD` in IST; timestamps are I
 | GET | `/auth/me` | → `{ user }` |
 | PUT | `/auth/me` | `{ name?, dob?, address? }` |
 | PUT | `/auth/me/password` | `{ currentPassword, newPassword }` |
+| PUT | `/auth/me/offer-alerts` | `{ enabled }`: offer notifications on or off (`user.offerAlerts`) |
 | PUT | `/auth/me/push-token` | `{ token }` (Expo push token, or `null` on logout) |
 | DELETE | `/auth/me` | `{ password }`: erases personal data, keeps anonymised orders |
 
@@ -68,7 +70,7 @@ Payment: `paymentStatus` `PENDING` until the admin records `PAID` with `paymentM
 | Categories | `GET/POST /admin/categories`, `PUT/DELETE /admin/categories/:id` |
 | Products | `GET /admin/products?search&category&stock=low\|out[&branch]`, `GET/PUT/DELETE /admin/products/:id`, `POST /admin/products`. Body includes `branches: [{branchId, isAvailable, price, mrp?, stock, lowStockThreshold}]`. `PUT /admin/products/:id/branches/:branchId` changes one branch's price, stock and availability |
 | Inventory | `GET /admin/inventory?search&category&stock[&branch]` (one row per product per branch), `POST /admin/inventory/:id/adjust {mode: add\|remove\|set, quantity, note?, branchId}`, `GET /admin/inventory/movements` |
-| Offers | `GET/POST /admin/offers`, `PUT/DELETE /admin/offers/:id` |
+| Offers | `GET/POST /admin/offers`, `PUT/DELETE /admin/offers/:id`. Send `notify: true` with POST or PUT to announce an active offer; the answer has `notified: {customers, phones}` (`phones` = registered for push). `POST /admin/offers/:id/notify` announces it again (`409` within a minute) |
 | Orders | `GET /admin/orders?status&search&deliveryType&paymentStatus&date&from&to&page&pageSize`, `GET /admin/orders/:id`, `PATCH /admin/orders/:id/status {status, note?}`, `PATCH /admin/orders/:id/schedule {deliveryType, deliveryDate, slotId?, etaMinutes?}`, `PATCH /admin/orders/:id/payment {paymentStatus, paymentMethod?, reference?}` |
 | Delivery | `GET /admin/delivery/slots`, `POST/PUT/DELETE /admin/delivery/slots(/:id)`, `POST /admin/delivery/closed-dates {date, reason?}`, `DELETE /admin/delivery/closed-dates/:date`, `GET /admin/delivery/board?date` |
 | Customers | `GET /admin/customers?search`, `GET /admin/customers/:id`, `PATCH /admin/customers/:id {isActive}` |
@@ -89,3 +91,5 @@ Connect with `io(URL, { auth: { token } })`.
 ## Push notifications
 
 When an admin changes an order's status or schedule, the backend sends an Expo push (`https://exp.host/--/api/v2/push/send`) to the customer's registered token, with `data.orderId` so tapping it opens the order. Android uses the `orders` notification channel.
+
+Offer announcements go to every active customer with offer alerts on (or one branch's customers), with `data.type = "OFFER"`, `categoryId` and `title`, on the `offers` channel, 100 phones per request.

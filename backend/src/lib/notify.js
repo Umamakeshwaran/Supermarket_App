@@ -10,19 +10,33 @@ function setIO(instance) {
 
 const isExpoToken = (t) => typeof t === 'string' && /^Expo(nent)?PushToken\[/.test(t);
 
-/** Send one push message to several Expo push tokens. Never throws. */
-async function sendPush(tokens, title, body, data = {}) {
+/** Send one push message to many Expo push tokens (100 per request, Expo's limit). Never throws. */
+async function sendPush(tokens, title, body, data = {}, channelId = 'orders') {
   const to = [...new Set(tokens.filter(isExpoToken))];
-  if (!to.length) return;
+  for (let i = 0; i < to.length; i += 100) await sendBatch(to.slice(i, i + 100), title, body, data, channelId);
+}
+
+async function sendBatch(to, title, body, data, channelId) {
   try {
     const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
     if (config.expoAccessToken) headers.Authorization = `Bearer ${config.expoAccessToken}`;
     const res = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers,
-      body: JSON.stringify(to.map((t) => ({ to: t, title, body, data, sound: 'default', channelId: 'orders', priority: 'high' }))),
+      body: JSON.stringify(to.map((t) => ({ to: t, title, body, data, sound: 'default', channelId, priority: 'high' }))),
     });
-    if (!res.ok) console.warn('Expo push failed', res.status, await res.text());
+    if (!res.ok) return console.warn('Expo push failed', res.status, await res.text());
+    const { data: tickets = [] } = await res.json();
+    const errors = new Set();
+    tickets.forEach((t, i) => {
+      if (t.status !== 'error') return;
+      // The app was removed from this phone: stop sending to it.
+      if (t.details?.error === 'DeviceNotRegistered') {
+        q.run('UPDATE users SET push_token = NULL WHERE push_token = ?', to[i]);
+        q.run('UPDATE admins SET push_token = NULL WHERE push_token = ?', to[i]);
+      } else errors.add(t.message);
+    });
+    errors.forEach((m) => console.warn('Expo push rejected:', m));
   } catch (err) {
     console.warn('Expo push error', err.message);
   }
@@ -68,4 +82,25 @@ async function pushToUser(userId, title, body, data = {}) {
   if (user) await sendPush([user.push_token], title, body, data);
 }
 
-module.exports = { setIO, notifyAdmins, emitAdmins, emitUser, pushToUser };
+/**
+ * Tell customers about an offer: a phone notification to everyone who can use it (all customers, or one
+ * branch's customers), plus the pop-up the app shows from GET /offers/announcement.
+ * Customers who switched offer alerts off are left out. Returns how many people it is for.
+ */
+function announceOffer(offer) {
+  const at = new Date().toISOString();
+  q.run('UPDATE offers SET notified_at = ? WHERE id = ?', at, offer.id);
+  const people = q.all(
+    'SELECT push_token FROM users WHERE is_active = 1 AND offer_alerts = 1 AND (? IS NULL OR branch_id = ?)',
+    offer.branch_id, offer.branch_id
+  );
+  const tokens = people.map((r) => r.push_token).filter(isExpoToken);
+  const title = [offer.emoji, offer.title].filter(Boolean).join(' ');
+  const body = [offer.badge, offer.subtitle].filter(Boolean).join(' · ') || 'Tap to see the products on offer';
+  sendPush(tokens, title, body, {
+    type: 'OFFER', offerId: offer.id, title: offer.title, categoryId: offer.category_id, notifiedAt: at,
+  }, 'offers');
+  return { customers: people.length, phones: new Set(tokens).size };
+}
+
+module.exports = { announceOffer, setIO, notifyAdmins, emitAdmins, emitUser, pushToUser };

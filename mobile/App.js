@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NavigationContainer, DefaultTheme, createNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Notifications from 'expo-notifications';
@@ -20,6 +20,7 @@ import ProductDetailScreen from './src/screens/ProductDetailScreen';
 import CartScreen from './src/screens/CartScreen';
 import { InvoiceScreen, OrderDetailScreen, OrdersScreen, OrderSuccessScreen } from './src/screens/OrderScreens';
 import { AccountScreen, ChangePasswordScreen, DeleteAccountScreen, EditProfileScreen } from './src/screens/AccountScreens';
+import OfferPopup, { markOfferSeen, offerParams } from './src/components/OfferPopup';
 import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator();
@@ -84,25 +85,36 @@ function AdminTabs() {
   );
 }
 
+const openOffer = (o) => navigationRef.dispatch(StackActions.push('ProductList', offerParams(o)));
+// Don't cover the cart, the order confirmation or the branch picker with an offer.
+const offerBusy = () => !navigationRef.isReady() || ['Cart', 'OrderSuccess', 'BranchPicker', 'DeleteAccount'].includes(navigationRef.getCurrentRoute()?.name);
+
 function Root() {
   const { user, admin, ready } = useAuth();
-  const adminRef = useRef(admin);
-  adminRef.current = admin;
+  const [navReady, setNavReady] = useState(false);
+  const response = Notifications.useLastNotificationResponse();
+  const handled = useRef(null);
 
-  // Tapping a notification opens the order: customers get status updates, admins get new orders.
+  // Tapping a notification opens what it is about, also when the app was closed: customers get the offer's
+  // products or their order, admins get the order or the stock list.
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
-      const data = resp.notification.request.content.data || {};
-      if (!navigationRef.isReady()) return;
-      if (adminRef.current) {
-        if (data.orderId) navigationRef.navigate('AdminOrderDetail', { id: Number(data.orderId) });
-        else if (data.productId) navigationRef.navigate('AdminTabs', { screen: 'AdminStock', params: { filter: data.type === 'OUT_OF_STOCK' ? 'out' : 'low', at: Date.now() } });
-      } else if (user && data.orderId) {
-        navigationRef.navigate('OrderDetail', { id: Number(data.orderId) });
-      }
-    });
-    return () => sub.remove();
-  }, [user]);
+    if (!response || !navReady || !(user || admin)) return;
+    if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const { identifier, content } = response.notification.request;
+    if (handled.current === identifier) return;
+    handled.current = identifier;
+    const data = content.data || {};
+    if (admin) {
+      if (data.orderId) navigationRef.navigate('AdminOrderDetail', { id: Number(data.orderId) });
+      else if (data.productId) navigationRef.navigate('AdminTabs', { screen: 'AdminStock', params: { filter: data.type === 'OUT_OF_STOCK' ? 'out' : 'low', at: Date.now() } });
+    } else if (data.type === 'OFFER') {
+      if (data.notifiedAt) markOfferSeen(data.notifiedAt);
+      openOffer(data);
+    } else if (data.orderId) {
+      navigationRef.navigate('OrderDetail', { id: Number(data.orderId) });
+    }
+    Notifications.clearLastNotificationResponse();
+  }, [response, navReady, user, admin]);
 
   if (!ready) {
     return (
@@ -114,7 +126,7 @@ function Root() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef} theme={theme}>
+    <NavigationContainer ref={navigationRef} theme={theme} onReady={() => setNavReady(true)}>
       <Stack.Navigator
         screenOptions={{
           headerTintColor: colors.ink,
@@ -151,6 +163,7 @@ function Root() {
           </>
         )}
       </Stack.Navigator>
+      {user && !admin && user.offerAlerts !== false ? <OfferPopup onOpen={openOffer} busy={offerBusy} /> : null}
     </NavigationContainer>
   );
 }

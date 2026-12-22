@@ -158,6 +158,13 @@ router.delete('/me', requireCustomer, (req, res) => {
   res.json({ ok: true });
 });
 
+// Offer notifications on or off. Order updates are always sent.
+router.put('/me/offer-alerts', requireCustomer, (req, res) => {
+  const body = parse(z.object({ enabled: z.boolean() }), req.body);
+  q.run('UPDATE users SET offer_alerts = ? WHERE id = ?', body.enabled ? 1 : 0, req.user.id);
+  res.json({ user: userOut(q.get('SELECT * FROM users WHERE id = ?', req.user.id)) });
+});
+
 router.put('/me/push-token', requireCustomer, (req, res) => {
   const body = parse(z.object({ token: z.string().max(300).nullable() }), req.body);
   if (body.token) {

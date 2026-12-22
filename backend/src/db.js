@@ -236,6 +236,8 @@ addColumn('orders', 'branch_id', 'INTEGER REFERENCES branches(id)');
 addColumn('stock_movements', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASCADE');
 addColumn('admin_notifications', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASCADE');
 addColumn('offers', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASCADE'); // NULL = all branches
+addColumn('offers', 'notified_at', 'TEXT'); // last time customers were told about this offer
+addColumn('users', 'offer_alerts', 'INTEGER NOT NULL DEFAULT 1'); // 0 = the customer switched offer alerts off
 
 // First start with branches: create three starter branches, give every existing product to all of them
 // at today's price and stock, and put existing orders, stock history and alerts under the first branch.

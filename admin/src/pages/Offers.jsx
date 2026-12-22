@@ -5,6 +5,9 @@ import { useApp } from '../App';
 
 const EMPTY = { title: '', subtitle: '', badge: '', color: '#2e7d32', emoji: '🎉', categoryId: '', branchId: '', isActive: true, sortOrder: 0 };
 
+const sentText = (n) => `Offer sent to ${n.customers} customer${n.customers === 1 ? '' : 's'}`;
+const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
 export default function Offers() {
   const { data, error, loading, reload, setData } = useApi('/admin/offers');
   const cats = useApi('/admin/categories');
@@ -16,13 +19,25 @@ export default function Offers() {
     try {
       const body = { ...edit, categoryId: edit.categoryId ? Number(edit.categoryId) : null, branchId: edit.branchId ? Number(edit.branchId) : null, sortOrder: Number(edit.sortOrder) };
       delete body.branchName;
-      if (edit.id) await api(`/admin/offers/${edit.id}`, { method: 'PUT', body });
-      else await api('/admin/offers', { method: 'POST', body });
+      const d = edit.id
+        ? await api(`/admin/offers/${edit.id}`, { method: 'PUT', body })
+        : await api('/admin/offers', { method: 'POST', body });
       setEdit(null);
       reload();
-      toast('Offer saved', 'success');
+      toast(d.notified ? `Offer saved. ${sentText(d.notified)}` : 'Offer saved', 'success');
     } catch (err) {
       toast(err.message, 'danger');
+    }
+  };
+
+  const notify = async (o) => {
+    if (!window.confirm(`Send "${o.title}" to ${o.branchName ? `customers of ${o.branchName}` : 'all customers'} now?`)) return;
+    try {
+      const d = await api(`/admin/offers/${o.id}/notify`, { method: 'POST' });
+      reload();
+      toast(sentText(d.notified), 'success');
+    } catch (e) {
+      toast(e.message, 'danger');
     }
   };
 
@@ -42,7 +57,7 @@ export default function Offers() {
   return (
     <>
       <PageHead title="Featured offers" subtitle="Banners on the customer app home screen">
-        <button className="btn primary" onClick={() => setEdit(EMPTY)}>＋ Add offer</button>
+        <button className="btn primary" onClick={() => setEdit({ ...EMPTY, notify: true })}>＋ Add offer</button>
       </PageHead>
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? <Loader /> : data && (
@@ -53,9 +68,10 @@ export default function Offers() {
                 {o.badge && <span className="offer-badge">{o.badge}</span>}
                 <h3>{o.title}</h3>
                 <p>{o.subtitle}</p>
-                <p><small>🏬 {o.branchName || 'All branches'}</small></p>
+                <p><small>🏬 {o.branchName || 'All branches'}{o.notifiedAt ? ` · 🔔 Sent ${when(o.notifiedAt)}` : ''}</small></p>
                 <div className="row">
-                  <button className="btn sm light" onClick={() => setEdit({ ...EMPTY, ...o, categoryId: o.categoryId || '', branchId: o.branchId || '' })}>Edit</button>
+                  <button className="btn sm light" onClick={() => setEdit({ ...EMPTY, ...o, categoryId: o.categoryId || '', branchId: o.branchId || '', notify: true })}>Edit</button>
+                  {o.isActive && <button className="btn sm light" onClick={() => notify(o)}>🔔 Notify</button>}
                   <button className="btn sm light" onClick={() => remove(o)}>Delete</button>
                 </div>
               </div>
@@ -87,6 +103,11 @@ export default function Offers() {
             </Field>
             <Field label="Sort order"><input type="number" value={edit.sortOrder} onChange={(e) => setEdit({ ...edit, sortOrder: e.target.value })} /></Field>
             <label className="check"><input type="checkbox" checked={edit.isActive} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> Active</label>
+            {edit.isActive && (
+              <label className="check span-2"><input type="checkbox" checked={!!edit.notify} onChange={(e) => setEdit({ ...edit, notify: e.target.checked })} />
+                <span>🔔 Notify {edit.branchId ? 'this branch’s customers' : 'all customers'} when I save<br /><small className="muted">Untick for small fixes such as spelling</small></span>
+              </label>
+            )}
           </form>
         </Modal>
       )}

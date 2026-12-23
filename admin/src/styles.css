@@ -338,3 +338,14 @@ input.mono { font-size: 16px; }
   .topbar .admin-chip button { white-space: nowrap; }
 }
 #barcode-note:empty { display: none; }
+
+/* Order receipt preview */
+.receipt-tools { display: flex; justify-content: center; gap: 8px; margin-bottom: 14px; }
+.receipt-preview { background: #e9eeea; border-radius: 12px; padding: 16px; }
+.receipt-page { margin: 0 auto; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, .15); overflow: hidden; }
+.receipt-page iframe { border: 0; display: block; transform-origin: 0 0; }
+
+/* Row buttons stay in view while a wide table scrolls sideways */
+th.actions, td.actions { position: sticky; right: 0; text-align: right; white-space: nowrap; }
+td.actions { background: var(--card); box-shadow: -8px 0 8px -8px rgba(16, 24, 40, .18); }
+tr.clickable:hover td.actions { background: #f6fbf8; }

@@ -39,6 +39,7 @@ At least one branch always stays open for orders. *Remove* deletes a branch with
 
 ## Invoices and branch reports
 
+- **Receipt**: *Orders → 🖨 Print* on any row, for new or old orders. Choose **80 mm receipt** or **A4** (remembered on that computer), check the preview, then *Print / Save as PDF*. It has the order's branch details, items, discount, delivery charge, total and *Paid* or *Payment Pending*. For a thermal printer, pick it in the print window and set margins to *None* and scale to *100%*.
 - **Invoice**: open any order → *🖨 Print invoice*. It shows the branch name, ID, address and phone, the customer and delivery address, the items, the total and the payment (cash or UPI on delivery, paid or due). Use the browser's *Save as PDF* to send it. Customers see the same invoice in the app (*Order details → View invoice*) and can share it.
 - **Reports → 🏬 Branches**: for any date range, one column per branch plus *All branches*:
   - Sales: gross and delivered sales, average order, delivery charges.

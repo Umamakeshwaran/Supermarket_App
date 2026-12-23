@@ -4,6 +4,7 @@ import { api, inr, dt, dateLabel, optimistic, STATUS } from '../api';
 import { useApi, Loader, ErrorBox, StatusBadge, PayBadge, PageHead, Modal, Field, Thumb, Empty } from '../components/ui';
 import { useApp } from '../App';
 import { printInvoice } from '../invoice';
+import ReceiptModal from '../components/ReceiptModal';
 
 const TABS = ['', 'PENDING', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
 
@@ -203,6 +204,7 @@ export default function Orders() {
   const [search, setSearch] = useState('');
   const [deliveryType, setDeliveryType] = useState('');
   const [page, setPage] = useState(1);
+  const [printId, setPrintId] = useState(null);
   const query = useMemo(() => {
     const p = new URLSearchParams({ page, pageSize: 25 });
     if (status) p.set('status', status);
@@ -257,7 +259,7 @@ export default function Orders() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Order</th>{!branch && <th>Branch</th>}<th>Customer</th><th>Items</th><th>Delivery preference</th><th>Value</th><th>Payment</th><th>Status</th><th>Placed</th></tr>
+                <tr><th>Order</th>{!branch && <th>Branch</th>}<th>Customer</th><th>Items</th><th>Delivery preference</th><th>Value</th><th>Payment</th><th>Status</th><th>Placed</th><th className="actions">Actions</th></tr>
               </thead>
               <tbody>
                 {data.orders.map((o) => (
@@ -271,6 +273,9 @@ export default function Orders() {
                     <td><PayBadge order={o} /></td>
                     <td><StatusBadge status={o.status} /></td>
                     <td className="muted">{dt(o.createdAt)}</td>
+                    <td className="actions" onClick={(e) => e.stopPropagation()}>
+                      <button className="btn ghost sm" onClick={() => setPrintId(o.id)} aria-label={`Print receipt for ${o.orderNo}`}>🖨 Print</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -284,6 +289,7 @@ export default function Orders() {
           </div>
         </div>
       )}
+      {printId && <ReceiptModal id={printId} onClose={() => setPrintId(null)} />}
       {openId && <OrderDetail id={Number(openId)} onClose={() => setParam('open', '')} onChanged={reload} />}
     </>
   );

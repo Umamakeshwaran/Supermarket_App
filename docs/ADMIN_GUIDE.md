@@ -109,6 +109,23 @@ Need to change the time? **Reschedule delivery** in the order. Can't fulfil it? 
 - **Barcodes**: the Barcode column shows each product's code. Search by name or barcode.
 - *Stock movement log* shows every change with reason and reference.
 
+### Inventory Sync from Excel (Super Admin)
+
+Updates the stock of every branch from one file, for example once an hour. Open **Inventory Sync** in the menu.
+
+1. **Download Excel Template**: lists every product that has a barcode, at every branch. Fill in **Quantity**. Your own file works too if it has these four columns: **Branch Name, Barcode, Product Name, Quantity**.
+2. **Upload Excel File** (.xlsx, .xls or .csv, up to 5 MB and 20,000 rows). Nothing changes yet.
+3. **Check the preview**: current stock, new stock and the action for each row. Rows under **To review** are skipped: unknown branch or barcode, missing or wrong quantity, or the same product twice for one branch. **Error report** downloads them with the reason.
+4. **Confirm & Sync**. Customers with the app open see the new stock within seconds.
+
+Good to know:
+- The quantity in the file **replaces** the stock in the app. If app orders are not in your billing system's count yet, take them off first, or those items can be sold twice.
+- Quantity 0 makes the product Out of Stock at that branch only. Products not in the file, and all names, prices and photos, stay as they are.
+- A row needs the product's barcode, so add barcodes in *Products → Edit* first. The branch name must match *Branches* (capital letters don't matter); the branch ID, such as BR001, also works.
+- Keep the Barcode column as **Text** in Excel. Otherwise Excel can drop leading zeros or shorten long numbers; such rows are flagged.
+- A preview can be confirmed for one hour, and only the newest upload.
+- **Sync history** lists every upload, and the dashboard shows the **Last Successful Sync**.
+
 ## Payments to reconcile
 
 The dashboard warns when delivered orders are still *payment pending*. Use *Orders → Payment pending* to find and mark them.

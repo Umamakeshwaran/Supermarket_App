@@ -5,6 +5,7 @@ const { immediateAvailability, regularSchedule } = require('../lib/delivery');
 const { cached } = require('../lib/cache');
 const { recommend, requestBranch, branchOut, getBranch } = require('../lib/branches');
 const { BRANCH_PRODUCT_COLS } = require('../lib/orders');
+const { stockVersion } = require('../lib/notify');
 
 const router = express.Router();
 const num = (v) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -69,6 +70,14 @@ const SORTS = {
   discount: '(COALESCE(bp.mrp, bp.price) - bp.price) / COALESCE(bp.mrp, bp.price) DESC',
   newest: 'p.created_at DESC',
 };
+
+// Changes whenever the branch's products or stock change. The app asks this when it comes back to the front, or
+// every 30 seconds while the live connection is down, and reloads its products when the answer is different.
+router.get('/stock/version', (req, res) => {
+  const b = requestBranch(req);
+  res.set('Cache-Control', 'no-store');
+  res.json({ branchId: b.id, version: stockVersion(b.id) });
+});
 
 // Only products the branch sells, with the branch's price and stock.
 router.get('/products', (req, res) => {

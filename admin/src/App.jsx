@@ -8,6 +8,7 @@ import Orders from './pages/Orders';
 import Products from './pages/Products';
 import Categories from './pages/Categories';
 import Inventory from './pages/Inventory';
+import InventorySync from './pages/InventorySync';
 import Delivery from './pages/Delivery';
 import Customers from './pages/Customers';
 import Reports from './pages/Reports';
@@ -27,6 +28,7 @@ const NAV = [
   ['/products', '🛍️', 'Products'],
   ['/categories', '🗂️', 'Categories', true],
   ['/inventory', '📦', 'Inventory'],
+  ['/inventory-sync', '🔄', 'Inventory Sync', true],
   ['/customers', '👥', 'Customers'],
   ['/reports', '📈', 'Reports'],
   ['/offers', '🏷️', 'Offers', true],
@@ -130,7 +132,7 @@ function Shell({ admin, onLogout }) {
         toast(n.title, n.type === 'OUT_OF_STOCK' || n.type === 'ORDER_CANCELLED' ? 'danger' : 'warn');
       }
     });
-    for (const ev of ['order:new', 'order:updated']) {
+    for (const ev of ['order:new', 'order:updated', 'inventory:synced']) {
       socket.on(ev, (data) => listeners.current.forEach((fn) => fn(ev, data)));
     }
     return () => socket.disconnect();
@@ -152,6 +154,7 @@ function Shell({ admin, onLogout }) {
   const openNotification = (n) => {
     setBellOpen(false);
     if (n.order_id) navigate(`/orders?open=${n.order_id}`);
+    else if (n.type === 'INVENTORY_SYNC') navigate('/inventory?stock=out');
     else if (n.product_id) navigate('/inventory');
   };
 
@@ -213,7 +216,7 @@ function Shell({ admin, onLogout }) {
                     {notifications.map((n) => (
                       <button key={n.id} className={`bell-item ${n.is_read ? '' : 'unread'}`} onClick={() => openNotification(n)}>
                         <span className="bell-icon">
-                          {{ NEW_ORDER: '🛒', LOW_STOCK: '⚠️', OUT_OF_STOCK: '⛔', ORDER_CANCELLED: '❌' }[n.type] || '🔔'}
+                          {{ NEW_ORDER: '🛒', LOW_STOCK: '⚠️', OUT_OF_STOCK: '⛔', ORDER_CANCELLED: '❌', INVENTORY_SYNC: '🔄' }[n.type] || '🔔'}
                         </span>
                         <span>
                           <strong>{n.title}</strong>
@@ -247,6 +250,7 @@ function Shell({ admin, onLogout }) {
               <Route path="/offers" element={<Offers />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/branches" element={<Branches />} />
+              {isSuper && <Route path="/inventory-sync" element={<InventorySync />} />}
               {isSuper && <Route path="/staff" element={<Staff />} />}
               {!isSuper && <Route path="/categories" element={<Navigate to="/" replace />} />}
               {!isSuper && <Route path="/offers" element={<Navigate to="/" replace />} />}

@@ -8,7 +8,8 @@ const { q, tx } = require('../../db');
 const { parse, z, bool, HttpError } = require('../../lib/http');
 const fmt = require('../../lib/format');
 const { adjustStock, stockAlert } = require('../../lib/orders');
-const { announceOffer } = require('../../lib/notify');
+const { announceOffer, stockChanged } = require('../../lib/notify');
+const { cleanBarcode, barcodeOwners, barcodeLike } = require('../../lib/barcodes');
 const { adminBranch, assertBranchAccess, requireSuper, isSuper, getBranch, allBranches } = require('../../lib/branches');
 
 const router = express.Router();
@@ -96,25 +97,10 @@ const branchLine = z.object({
 }).refine((b) => !b.mrp || b.mrp >= b.price, { message: 'Branch MRP must be at least the branch price', path: ['mrp'] });
 
 // Barcodes are text, never numbers, so leading zeros survive. Spaces (as printed under the bars) are dropped.
-const cleanBarcode = (v) => String(v ?? '').replace(/\s+/g, '');
 const barcodeField = z.string({ error: 'Send the barcode as text' }).transform(cleanBarcode)
   .refine((v) => v.length <= 64, 'Barcode is too long (64 characters at most)')
   .refine((v) => /^[\x21-\x7e]*$/.test(v), 'Barcode can only have letters, numbers and symbols')
   .transform((v) => v || null);
-
-/** A 12-digit UPC and the same code read as a 13-digit EAN (with a 0 in front) are one barcode. */
-function barcodeForms(code) {
-  if (/^\d{12}$/.test(code)) return [code, `0${code}`];
-  if (/^0\d{12}$/.test(code)) return [code, code.slice(1)];
-  return [code, code];
-}
-
-/** Other products (hidden ones too) that already use this barcode. */
-function barcodeOwners(barcode, exceptId = 0) {
-  if (!barcode) return [];
-  return q.all('SELECT id, name, unit, is_active FROM products WHERE barcode IN (?, ?) AND id != ? ORDER BY name LIMIT 5', ...barcodeForms(barcode), exceptId)
-    .map((r) => ({ id: r.id, name: r.name, unit: r.unit, isActive: !!r.is_active }));
-}
 
 /** Refuse a barcode another product has, unless the admin saw the warning and chose to save anyway. */
 function checkBarcode(b, exceptId) {
@@ -124,9 +110,6 @@ function checkBarcode(b, exceptId) {
     throw new HttpError(409, `Barcode ${b.barcode} is already used by ${duplicates.map((d) => `"${d.name}"`).join(', ')}`, { code: 'DUPLICATE_BARCODE', duplicates });
   }
 }
-
-/** Search terms for barcode columns: [as typed, as the other UPC/EAN form], ready for LIKE. */
-const barcodeLike = (search) => barcodeForms(cleanBarcode(search)).map((c) => `%${c}%`);
 
 const productSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -303,6 +286,7 @@ router.post('/products', requireSuper, (req, res) => {
     saveBranchLines(newId, b, true);
     return newId;
   });
+  stockChanged();
   res.status(201).json({ product: loadProduct(id) });
 });
 
@@ -325,6 +309,7 @@ router.put('/products/:id', requireSuper, (req, res) => {
     return b.branches ? saveBranchLines(id, b, false) : [];
   });
   alerts.forEach(([before, after]) => stockAlert(before, after));
+  stockChanged();
   res.json({ product: loadProduct(id) });
 });
 
@@ -351,6 +336,7 @@ router.put('/products/:id/branches/:branchId', (req, res) => {
     return [[before, adjustStock(branchId, id, l.stock - before, cur ? 'ADJUST' : 'INITIAL', 'Edited branch price & stock')]];
   });
   alerts.forEach(([before, after]) => after && stockAlert(before, after));
+  stockChanged(branchId);
   res.json({ product: loadProduct(id, branchId) });
 });
 
@@ -360,9 +346,11 @@ router.delete('/products/:id', requireSuper, (req, res) => {
   if (used > 0) {
     // Keep order history intact: hide instead of hard delete.
     q.run('UPDATE products SET is_active = 0 WHERE id = ?', id);
+    stockChanged();
     return res.json({ ok: true, archived: true, message: 'Product has past orders, so it was hidden instead of deleted' });
   }
   q.run('DELETE FROM products WHERE id = ?', id);
+  stockChanged();
   res.json({ ok: true, archived: false });
 });
 
@@ -422,6 +410,7 @@ router.post('/inventory/:id/adjust', (req, res) => {
   if (change !== 0) {
     const after = tx(() => adjustStock(branchId, id, change, b.mode === 'add' ? 'RESTOCK' : 'ADJUST', b.note || null));
     stockAlert(bp.stock, after);
+    stockChanged(branchId);
   }
   const row = q.get(
     `SELECT ${BP_COLS} FROM branch_products bp JOIN products p ON p.id = bp.product_id JOIN branches b ON b.id = bp.branch_id

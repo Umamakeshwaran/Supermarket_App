@@ -5,6 +5,8 @@ import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useBranch } from '../context/BranchContext';
+import { useStock } from '../context/StockContext';
+import StockNotice from '../components/StockNotice';
 import { Button, Empty, ProductImage, Stepper, Tap } from '../components/ui';
 import { colors, dateLabel, font, inr, radius, shadow } from '../theme';
 
@@ -12,6 +14,7 @@ function CheckoutSheet({ visible, onClose, navigation }) {
   const { user } = useAuth();
   const cart = useCart();
   const { branch, version } = useBranch();
+  const { refreshCart } = useStock();
   const [options, setOptions] = useState(null);
   const [type, setType] = useState(null); // IMMEDIATE | REGULAR
   const [date, setDate] = useState(null);
@@ -21,7 +24,9 @@ function CheckoutSheet({ visible, onClose, navigation }) {
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState('');
   const [placing, setPlacing] = useState(false);
-  const items = cart.items.map((i) => ({ productId: i.product.id, quantity: i.quantity }));
+  const lines = cart.items.filter((i) => i.quantity > 0); // sold-out items stay in the cart but are not ordered
+  const items = lines.map((i) => ({ productId: i.product.id, quantity: i.quantity }));
+  const contents = lines.map((i) => `${i.product.id}:${i.quantity}:${i.product.price}`).join(); // re-price when any of these change
 
   useEffect(() => {
     if (!visible) return;
@@ -38,15 +43,24 @@ function CheckoutSheet({ visible, onClose, navigation }) {
   }, [visible, version]);
 
   useEffect(() => {
-    if (!visible || !type) return;
+    if (!visible || !type) return undefined;
     setQuote(null);
+    if (!items.length) {
+      setError('Everything in your cart is out of stock right now.');
+      return undefined;
+    }
+    setError('');
+    let current = true;
     api('/orders/quote', { method: 'POST', body: { items, deliveryType: type } })
       .then((d) => {
+        if (!current) return; // the cart changed meanwhile: a newer quote is on its way
         setQuote(d.quote);
         cart.syncFromQuote(d.quote.items);
+        if (d.quote.problems.length) refreshCart().catch(() => {}); // lower the quantities to what is left
       })
-      .catch((e) => setError(e.message));
-  }, [visible, type, cart.count, version]); // eslint-disable-line react-hooks/exhaustive-deps
+      .catch((e) => current && setError(e.message));
+    return () => { current = false; };
+  }, [visible, type, contents, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const day = options?.regular.days.find((d) => d.date === date);
   useEffect(() => {
@@ -70,9 +84,10 @@ function CheckoutSheet({ visible, onClose, navigation }) {
     } catch (e) {
       setError(e.message);
       if (e.status === 409) {
-        // stock/price/slot changed: refresh what the customer sees
+        // stock/price/slot changed: refresh what the customer sees (a changed cart is priced again above)
         api('/delivery/options').then(setOptions).catch(() => {});
-        api('/orders/quote', { method: 'POST', body: { items, deliveryType: type } }).then((d) => setQuote(d.quote)).catch(() => {});
+        api('/orders/quote', { method: 'POST', body: { items, deliveryType: type } }).then((d) => { setQuote(d.quote); cart.syncFromQuote(d.quote.items); }).catch(() => {});
+        refreshCart().catch(() => {});
       }
     } finally {
       setPlacing(false);
@@ -89,6 +104,7 @@ function CheckoutSheet({ visible, onClose, navigation }) {
           <Text style={s.sheetTitle}>Checkout</Text>
           <Pressable onPress={onClose} hitSlop={10}><Text style={{ fontSize: 22, color: colors.muted }}>✕</Text></Pressable>
         </View>
+        <StockNotice inline />
         {!options && !error ? (
           <ActivityIndicator color={colors.primary} style={{ margin: 40 }} />
         ) : (
@@ -272,6 +288,7 @@ export default function CartScreen({ navigation }) {
                     <Stepper product={item.product} compact />
                     <Text style={s.itemTotal}>{inr(item.product.price * item.quantity)}</Text>
                   </View>
+                  {item.note ? <Text style={[s.note, item.product.stock > 0 && !item.quantity && { color: colors.primaryDark }]}>{item.note}</Text> : null}
                   <Text style={s.remove} onPress={() => confirmRemove(item)}>Remove</Text>
                 </View>
               </View>
@@ -291,7 +308,7 @@ export default function CartScreen({ navigation }) {
               <Text style={s.muted}>Cart total</Text>
               <Text style={s.footerTotal}>{inr(cart.subtotal)}</Text>
             </View>
-            <Button title="Checkout  ›" onPress={() => setCheckout(true)} style={{ flex: 1, marginLeft: 16 }} />
+            <Button title="Checkout  ›" disabled={cart.count === 0} onPress={() => setCheckout(true)} style={{ flex: 1, marginLeft: 16 }} />
           </SafeAreaView>
           <CheckoutSheet visible={checkout} onClose={() => setCheckout(false)} navigation={navigation} />
         </>
@@ -308,6 +325,7 @@ const s = StyleSheet.create({
   itemName: { fontSize: font.md, fontWeight: '700', color: colors.ink },
   itemTotal: { fontSize: font.lg, fontWeight: '800', color: colors.ink },
   remove: { color: colors.red, fontWeight: '700', fontSize: font.sm, marginTop: 6 },
+  note: { color: colors.red, fontSize: font.sm, fontWeight: '600', marginTop: 6 },
   muted: { color: colors.muted, fontSize: font.sm },
   bill: { backgroundColor: '#fff', borderRadius: radius.lg, padding: 16, gap: 8 },
   billTitle: { fontSize: font.lg, fontWeight: '800', color: colors.ink, marginBottom: 4 },

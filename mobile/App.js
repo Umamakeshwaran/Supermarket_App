@@ -9,6 +9,7 @@ import * as Notifications from 'expo-notifications';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { CartProvider, useCart } from './src/context/CartContext';
 import { BranchProvider } from './src/context/BranchContext';
+import { StockProvider } from './src/context/StockContext';
 import BranchPickerScreen from './src/screens/BranchPickerScreen';
 import { AdminLoginScreen, LoginScreen, RegisterScreen } from './src/screens/AuthScreens';
 import {
@@ -21,6 +22,7 @@ import CartScreen from './src/screens/CartScreen';
 import { InvoiceScreen, OrderDetailScreen, OrdersScreen, OrderSuccessScreen } from './src/screens/OrderScreens';
 import { AccountScreen, ChangePasswordScreen, DeleteAccountScreen, EditProfileScreen } from './src/screens/AccountScreens';
 import OfferPopup, { markOfferSeen, offerParams } from './src/components/OfferPopup';
+import StockNotice from './src/components/StockNotice';
 import useReturnHome from './src/useReturnHome';
 import { colors } from './src/theme';
 
@@ -173,6 +175,7 @@ function Root() {
           </>
         )}
       </Stack.Navigator>
+      {user && !admin ? <StockNotice onViewCart={() => navigationRef.navigate('Tabs', { screen: 'Cart' })} /> : null}
       {user && !admin && user.offerAlerts !== false ? <OfferPopup onOpen={openOffer} busy={offerBusy} /> : null}
     </NavigationContainer>
   );
@@ -184,8 +187,10 @@ export default function App() {
       <AuthProvider>
         <CartProvider>
           <BranchProvider>
-            <StatusBar style="dark" />
-            <Root />
+            <StockProvider>
+              <StatusBar style="dark" />
+              <Root />
+            </StockProvider>
           </BranchProvider>
         </CartProvider>
       </AuthProvider>

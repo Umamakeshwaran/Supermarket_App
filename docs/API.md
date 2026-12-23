@@ -19,6 +19,7 @@ Money values are numbers in ₹. Dates are `YYYY-MM-DD` in IST; timestamps are I
 | GET | `/store` | Store name, phone, UPI ID, delivery charges, minimum order, and the selected `branch` |
 | GET | `/categories` | Active categories with product counts at the branch |
 | GET | `/products` | Only products sold at the branch, with its price, MRP and stock. Query: `ids=1,2,3` (re-price a cart), `search`, `search`, `category`, `featured=true`, `inStock=true`, `limit` (1-500), `onOffer=true`, `minPrice`, `maxPrice`, `sort` (`popular`, `price_asc`, `price_desc`, `discount`, `name`, `newest`) |
+| GET | `/stock/version` | `{ branchId, version }`: changes whenever stock, prices or products of the branch change. The app compares it after being offline or in the background |
 | GET | `/products/:id` | One product at the branch; `404` if that branch does not sell it |
 | GET | `/offers/announcement` | Newest active offer announced in the last 3 days at this branch: `{ offer: {id, title, subtitle, badge, color, emoji, categoryId, notifiedAt} \| null }`. The app shows it once as a pop-up |
 | GET | `/offers` | Active offers for all branches plus the branch's own |
@@ -75,6 +76,7 @@ Payment: `paymentStatus` `PENDING` until the admin records `PAID` with `paymentM
 | Delivery | `GET /admin/delivery/slots`, `POST/PUT/DELETE /admin/delivery/slots(/:id)`, `POST /admin/delivery/closed-dates {date, reason?}`, `DELETE /admin/delivery/closed-dates/:date`, `GET /admin/delivery/board?date` |
 | Customers | `GET /admin/customers?search`, `GET /admin/customers/:id`, `PATCH /admin/customers/:id {isActive}` |
 | Branch report | `GET /admin/reports/branches?from&to[&branch][&format=csv]` → `{ branches: [{branchId, branchCode, branchName, status, orders, delivered, cancelled, openOrders, outForDelivery, immediateOrders, regularOrders, avgDeliveryMinutes, grossSales, deliveredSales, avgOrderValue, cashCollected, upiCollected, paymentDue, deliveryCharges, products, lowStock, outOfStock, unitsInStock, stockValue}], total }` |
+| Inventory Sync (Super Admin) | `GET /admin/inventory/sync?page` (history, `lastSync`, `productsWithoutBarcode`), `GET /admin/inventory/sync/template` (xlsx), `POST /admin/inventory/sync/preview` (multipart `file`; changes nothing; returns `{ sync, summary, rows }`), `POST /admin/inventory/sync/:id/confirm`, `POST /admin/inventory/sync/:id/cancel`, `GET /admin/inventory/sync/:id/errors` (xlsx) |
 | Reports | `GET /admin/reports/sales?period=daily\|weekly\|monthly&from&to[&branch][&format=csv][&table=branches]`, `GET /admin/reports/inventory[?branch][&format=csv]`. Both include `byBranch` consolidated figures |
 
 Deleting a product that appears in past orders hides it (`isActive=false`) instead, so order history stays intact.
@@ -86,7 +88,8 @@ Connect with `io(URL, { auth: { token } })`.
 - Admin sockets join the `admins` room and receive:
   - `notification`: persisted alert `{ id, type: NEW_ORDER|LOW_STOCK|OUT_OF_STOCK|ORDER_CANCELLED, title, body, order_id, product_id, created_at, payload }`
   - `order:new` `{ order }` and `order:updated` `{ order }`
-- Customer sockets join `user:<id>` and receive `order:updated`.
+  - `inventory:synced` after an Excel sync. Staff also get an `INVENTORY_SYNC` alert when a sync made products run low or out
+- Customer sockets join `user:<id>` and receive `order:updated`. They also join `customers` and receive `stock:changed` `{ versions: { [branchId]: version } }`; the app then reloads its branch's products and cart.
 
 ## Push notifications
 

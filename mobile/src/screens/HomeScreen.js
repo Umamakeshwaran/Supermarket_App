@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { api, peek } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
+import { useStock } from '../context/StockContext';
 import { CartBar, ErrorNote, FadeIn, LazyProvider, LazyView, Loading, ProductCard, Section, Tap, useLazyScroll } from '../components/ui';
 import { colors, font, inr, radius, shadow } from '../theme';
 
@@ -27,6 +28,7 @@ function fromCache() {
 export default function HomeScreen({ navigation }) {
   const { user } = useAuth();
   const { branch, version } = useBranch();
+  const { stockVersion } = useStock();
   // Show the last saved copy instantly (no spinner on return visits); load() then refreshes it.
   const [data, setData] = useState(() => fromCache());
   // A different branch: show its saved copy (or a spinner) straight away, then load it.
@@ -43,9 +45,9 @@ export default function HomeScreen({ navigation }) {
     } catch (e) {
       setError(e.message);
     }
-  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [version, stockVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Reload whenever the screen comes into view, so admin changes (new products, prices, stock) show up.
+  // Reload whenever the screen comes into view or the branch's stock changes, so admin changes (new products, prices, stock) show up.
   useFocusEffect(
     useCallback(() => {
       load();

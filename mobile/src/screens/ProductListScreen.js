@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { api, peek } from '../api';
 import { useBranch } from '../context/BranchContext';
+import { useStock } from '../context/StockContext';
 import { Button, CartBar, Empty, ErrorNote, Loading, ProductCard } from '../components/ui';
 import { colors, font, radius, shadow } from '../theme';
 
@@ -40,6 +41,7 @@ export default function ProductListScreen({ navigation, route }) {
   const [refreshing, setRefreshing] = useState(false);
   const inputRef = useRef(null);
   const { branch, version } = useBranch();
+  const { stockVersion } = useStock();
   // A different branch has a different range: clear the old list while the new one loads.
   useEffect(() => { setProducts(null); }, [version]);
 
@@ -83,9 +85,9 @@ export default function ProductListScreen({ navigation, route }) {
     } catch (e) {
       setError(e.message);
     }
-  }, [debounced, category, filters, params.featured, version]);
+  }, [debounced, category, filters, params.featured, version, stockVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Reload whenever the screen comes into view, so admin changes (new products, prices, stock) show up.
+  // Reload whenever the screen comes into view or the branch's stock changes, so admin changes (new products, prices, stock) show up.
   useFocusEffect(
     useCallback(() => {
       load();

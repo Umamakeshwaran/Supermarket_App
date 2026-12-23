@@ -156,7 +156,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
   change INTEGER NOT NULL,
-  reason TEXT NOT NULL,                 -- ORDER | CANCEL | RESTOCK | ADJUST | INITIAL
+  reason TEXT NOT NULL,                 -- ORDER | CANCEL | RESTOCK | ADJUST | INITIAL | SYNC
   reference TEXT,
   stock_after INTEGER NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -165,7 +165,7 @@ CREATE INDEX IF NOT EXISTS idx_stock_mov_product_created ON stock_movements(prod
 
 CREATE TABLE IF NOT EXISTS admin_notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  type TEXT NOT NULL,                   -- NEW_ORDER | LOW_STOCK | OUT_OF_STOCK | ORDER_CANCELLED
+  type TEXT NOT NULL,                   -- NEW_ORDER | LOW_STOCK | OUT_OF_STOCK | ORDER_CANCELLED | INVENTORY_SYNC
   title TEXT NOT NULL,
   body TEXT,
   order_id INTEGER REFERENCES orders(id) ON DELETE CASCADE,
@@ -215,6 +215,26 @@ CREATE TABLE IF NOT EXISTS branch_products (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY (branch_id, product_id)
 );
+
+-- Every Excel file uploaded on the Inventory Sync page.
+CREATE TABLE IF NOT EXISTS inventory_syncs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  file_name TEXT NOT NULL,
+  uploaded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  finished_at TEXT,
+  admin_id INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+  admin_name TEXT NOT NULL,
+  status TEXT NOT NULL,                 -- PREVIEW | COMPLETED | PARTIAL (some rows failed) | FAILED | CANCELLED
+  total_rows INTEGER NOT NULL DEFAULT 0,
+  valid_rows INTEGER NOT NULL DEFAULT 0,
+  failed_rows INTEGER NOT NULL DEFAULT 0,
+  updated_rows INTEGER NOT NULL DEFAULT 0,
+  out_of_stock_rows INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  rows_json TEXT,                       -- checked rows waiting for the admin to confirm; emptied afterwards
+  errors_json TEXT                      -- rows to review, for the error report
+);
+CREATE INDEX IF NOT EXISTS idx_inventory_syncs_done ON inventory_syncs(status, finished_at);
 `;
 
 db.exec(SCHEMA);

@@ -62,7 +62,7 @@ io.on('connection', (socket) => {
     if (!admin) return socket.disconnect(true);
     socket.join(admin.role === 'BRANCH_MANAGER' ? `branch:${admin.branch_id}` : 'admins:all');
   }
-  if (role === 'customer') socket.join(`user:${sub}`);
+  if (role === 'customer') socket.join([`user:${sub}`, 'customers']); // 'customers' hear about stock changes
 });
 setIO(io);
 

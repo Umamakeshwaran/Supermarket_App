@@ -153,7 +153,7 @@ export function PriceRow({ product, large }) {
 export function StockNote({ product }) {
   if (product.stock <= 0) return <Text style={[styles.stockNote, { color: colors.red }]}>Out of stock</Text>;
   if (product.stockStatus === 'LOW_STOCK') return <Text style={[styles.stockNote, { color: colors.amber }]}>Only {product.stock} left</Text>;
-  return <Text style={[styles.stockNote, { color: colors.primaryDark }]}>{product.stock} available</Text>;
+  return <Text style={[styles.stockNote, { color: colors.primaryDark }]}>In stock · {product.stock} available</Text>;
 }
 
 export function ProductCard({ product, onPress, width }) {

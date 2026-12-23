@@ -51,7 +51,7 @@ export class ApiError extends Error {
 // Catalogue responses (categories, offers, store info, product lists) are kept in memory and on the
 // phone. Screens show the saved copy immediately via peek(), then refresh from the server.
 const CACHE_PREFIX = 'apicache:';
-const CACHEABLE = [/^\/categories$/, /^\/offers$/, /^\/store$/, /^\/products\?/];
+const CACHEABLE = [/^\/categories$/, /^\/offers$/, /^\/store$/, /^\/products\?(?!ids=)/]; // not the cart's own stock checks
 const MAX_PERSISTED = 40;
 const memory = new Map();
 

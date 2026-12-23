@@ -68,6 +68,16 @@ export const inr = (n) =>
 export const dt = (iso) =>
   iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
+/** "just now", "25 min ago", "3 h 10 min ago", "2 days ago" */
+export function ago(iso) {
+  const min = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 60000));
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 24 * 60) return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''} ago`;
+  const days = Math.floor(min / 1440);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
 export const dateLabel = (ymd) =>
   ymd ? new Date(`${ymd}T00:00:00+05:30`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) : '—';
 

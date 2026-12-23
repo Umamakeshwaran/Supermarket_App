@@ -287,6 +287,87 @@ const ok = (msg) => console.log('  ✔', msg);
   await call('DELETE', `/admin/branches/${nb2.id}`, null, a);
   ok(`branch report: ${brRep.branches.length} branches, totals match, CSV; managers see their branch; invoices carry branch ID and map link`);
 
+  // Inventory Sync: Excel upload -> comparison -> confirm.
+  {
+    const XLSX = require('xlsx');
+    const stamp = String(Date.now()).slice(-9);
+    const names = (await call('GET', '/admin/branches', null, a)).branches.filter((x) => x.status !== 'INACTIVE').slice(0, 2);
+    const [b1, b2] = names;
+    const mk = async (n, code) => (await call('POST', '/admin/products', { name: `Sync ${n} ${stamp}`, price: 77, unit: '1 kg', stock: 20, barcode: code }, a)).product;
+    const p1 = await mk('Rice', `00${stamp}1`);
+    const p2 = await mk('Sugar', `00${stamp}2`);
+    const upload = async (rows, token = a, name = 'stock.xlsx', type = 'xlsx') => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Sheet1');
+      const fd = new FormData();
+      fd.append('file', new Blob([XLSX.write(wb, { type: 'buffer', bookType: type })]), name);
+      const res = await fetch(BASE + '/admin/inventory/sync/preview', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
+      return { status: res.status, ...(await res.json()) };
+    };
+    const at = async (id, br) => (await call('GET', `/products/${id}`, null, null, { 'X-Branch-Id': String(br) })).product;
+    const H = ['Branch Name', 'Barcode', 'Product Name', 'Quantity'];
+    const v0 = (await call('GET', '/stock/version', null, null, { 'X-Branch-Id': String(b1.id) })).version;
+    const pv = await upload([H,
+      [b1.name, p1.barcode, p1.name, 25],              // 2 update
+      [b2.name.toUpperCase() + ' ', p1.barcode, p1.name, 18], // 3 update, name in capitals
+      [b1.name, p2.barcode, p2.name, 0],               // 4 out of stock
+      [b1.name, '999' + stamp, 'Ghost', 5],            // 5 unknown barcode
+      ['Nowhere', p1.barcode, p1.name, 5],             // 6 unknown branch
+      [b2.name, p2.barcode, p2.name, 3],               // 7 and 8 duplicates
+      [b2.name, p2.barcode, p2.name, 4],
+      [b1.name, '', 'No code', 5],                     // 9 missing barcode
+      [b1.name, Number(p1.barcode), p1.name, 5],       // 10 leading zeros lost
+      [],
+      [b1.name, p1.barcode + '7', 'x', -2],            // 12 negative
+      [b1.name, p1.barcode + '8', 'x', 2.5],           // 13 fraction
+      [b1.name, p1.barcode + '9', 'x', 'ten'],         // 14 text
+      [b1.name, p1.barcode + '6', 'x', null],          // 15 missing quantity
+    ]);
+    const row = (n) => pv.rows.find((r) => r.row === n);
+    const has = (n, re) => row(n).action === 'REVIEW' && re.test(row(n).problems.join('|'));
+    const sm = pv.summary;
+    if (pv.status !== 201 || sm.total !== 13 || sm.valid !== 3 || sm.invalid !== 10 || sm.toUpdate !== 3 || sm.outOfStock !== 1) throw new Error('sync preview counts wrong: ' + JSON.stringify(sm));
+    if (row(2).action !== 'UPDATE' || row(2).current !== 20 || row(3).action !== 'UPDATE' || row(4).action !== 'OUT_OF_STOCK') throw new Error('sync preview actions wrong');
+    if (!has(5, /Barcode not found/) || !has(6, /Branch not found/) || !has(7, /Duplicate of row 8/) || !has(8, /Duplicate of row 7/) || !has(9, /Barcode is missing/)
+      || !has(10, /Did you mean 00/) || !has(12, /negative/) || !has(13, /whole number/) || !has(14, /not a number/) || !has(15, /Quantity is missing/)) throw new Error('sync problems wrong: ' + JSON.stringify(pv.rows));
+    if ((await at(p1.id, b1.id)).stock !== 20) throw new Error('preview changed the stock');
+    const done = (await call('POST', `/admin/inventory/sync/${pv.sync.id}/confirm`, {}, a)).sync;
+    if (done.status !== 'PARTIAL' || done.updatedRows !== 3 || done.failedRows !== 10) throw new Error('sync result wrong: ' + JSON.stringify(done));
+    const [x1, x2, y1, y2] = [await at(p1.id, b1.id), await at(p1.id, b2.id), await at(p2.id, b1.id), await at(p2.id, b2.id)];
+    if (x1.stock !== 25 || x2.stock !== 18 || y1.stock !== 0 || y1.stockStatus !== 'OUT_OF_STOCK' || y2.stock !== 20) throw new Error('stock after sync wrong');
+    if (x1.name !== p1.name || x1.price !== 77) throw new Error('sync changed product details');
+    if ((await call('GET', '/stock/version', null, null, { 'X-Branch-Id': String(b1.id) })).version === v0) throw new Error('apps not told about the sync');
+    let twice = false;
+    try { await call('POST', `/admin/inventory/sync/${pv.sync.id}/confirm`, {}, a); } catch (e) { twice = /409/.test(e.message); }
+    if (!twice) throw new Error('the same upload was synced twice');
+    const hist = await call('GET', '/admin/inventory/sync', null, a);
+    if (hist.syncs[0].id !== pv.sync.id || hist.syncs[0].fileName !== 'stock.xlsx' || !hist.syncs[0].adminName || hist.lastSync.id !== pv.sync.id) throw new Error('sync history wrong');
+    if ((await call('GET', '/admin/dashboard', null, a)).lastSync?.id !== pv.sync.id) throw new Error('dashboard lacks the last sync');
+    const file = async (path) => { const r = await fetch(BASE + path, { headers: { Authorization: `Bearer ${a}` } }); return XLSX.utils.sheet_to_json(XLSX.read(Buffer.from(await r.arrayBuffer())).Sheets[path.includes('errors') ? 'Rows to review' : 'Inventory'], { raw: false }); };
+    const errs = await file(`/admin/inventory/sync/${pv.sync.id}/errors`);
+    if (errs.length !== 10 || !errs.every((r) => r.Problem)) throw new Error('error report wrong');
+    const tpl = await file('/admin/inventory/sync/template');
+    if (!tpl.some((r) => r.Barcode === p1.barcode && r['Branch Name'] === b1.name)) throw new Error('template lacks the products');
+    ok('inventory sync: preview flags bad rows, confirm replaces stock per branch, history, error report and template');
+
+    const csv = await upload([H, [b1.name, p1.barcode, p1.name, 7]], a, 'stock.csv', 'csv');
+    if (csv.summary?.valid !== 1) throw new Error('CSV lost the leading zeros: ' + JSON.stringify(csv));
+    const newer = await upload([H, [b1.name, p1.barcode, p1.name, 9]]);
+    let stale = false;
+    try { await call('POST', `/admin/inventory/sync/${csv.sync.id}/confirm`, {}, a); } catch (e) { stale = /409/.test(e.message); }
+    await call('POST', `/admin/inventory/sync/${newer.sync.id}/confirm`, {}, a);
+    if (!stale || (await at(p1.id, b1.id)).stock !== 9) throw new Error('an older upload could still be synced');
+    const noCols = await upload([['A', 'B'], [1, 2]]);
+    const mgr = await upload([H, [b1.name, p1.barcode, p1.name, 1]], m);
+    if (noCols.status !== 400 || mgr.status !== 403) throw new Error(`bad file ${noCols.status}, manager ${mgr.status}`);
+    // The customer's order is checked against the synced stock.
+    let over = false;
+    try { await call('POST', '/orders', { items: [{ productId: p1.id, quantity: 10 }], deliveryType: 'REGULAR', deliveryDate: day.date, slotId: slot.id }, t, { 'X-Branch-Id': String(b1.id) }); } catch (e) { over = /409/.test(e.message) && /Only 9/.test(e.message); }
+    if (!over) throw new Error('order above the synced stock accepted');
+    for (const p of [p1, p2]) await call('DELETE', `/admin/products/${p.id}`, null, a);
+    ok('inventory sync: CSV keeps leading zeros, older uploads refused, wrong files and managers refused, orders above stock refused');
+  }
+
   await call('DELETE', `/admin/staff/${staff.id}`, null, a);
   await call('DELETE', `/admin/products/${only.id}`, null, a);
   await call('POST', `/orders/${bOrder.id}/cancel`, { reason: 'smoke' }, t);

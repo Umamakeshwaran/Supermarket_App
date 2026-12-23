@@ -5,6 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { api } from '../api';
 import { useCart } from '../context/CartContext';
+import { useStock } from '../context/StockContext';
 import { Button, Empty, ErrorNote, FadeIn, Loading, ProductImage, StatusPill, Tap } from '../components/ui';
 import { colors, dateLabel, dateTime, font, inr, radius, shadow, STATUS, STATUS_FLOW } from '../theme';
 
@@ -109,6 +110,7 @@ export function OrderDetailScreen({ navigation, route }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const cart = useCart();
+  const { refreshCart } = useStock();
 
   const load = useCallback(async () => {
     try {
@@ -166,7 +168,10 @@ export function OrderDetailScreen({ navigation, route }) {
       }
       added++;
     }
-    if (added) navigation.navigate('Tabs', { screen: 'Cart' });
+    if (!added) return;
+    navigation.navigate('Tabs', { screen: 'Cart' });
+    // Today's prices and stock instead of the old order's.
+    setTimeout(() => refreshCart().catch(() => {}), 300);
   };
 
   const stepIndex = STATUS_FLOW.indexOf(order.status);

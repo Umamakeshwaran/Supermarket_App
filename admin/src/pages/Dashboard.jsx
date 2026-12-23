@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { inr, dt, dateLabel } from '../api';
+import { ago, inr, dt, dateLabel } from '../api';
 import { useApi, Loader, ErrorBox, StatusBadge, PageHead, Thumb } from '../components/ui';
 import { useApp } from '../App';
 
@@ -39,6 +39,10 @@ export default function Dashboard() {
         <Stat icon="👥" label="Registered customers" value={s.registeredCustomers} tone="violet" to="/customers" />
         <Stat icon="⚠️" label="Low stock products" value={s.lowStockProducts} tone="amber" to="/inventory?stock=low" />
         <Stat icon="⛔" label="Out of stock products" value={s.outOfStockProducts} tone="red" to="/inventory?stock=out" />
+      </div>
+      <div className="card sync-strip">
+        <span>🔄 <strong>Last Successful Sync:</strong> {data.lastSync ? <>{dt(data.lastSync.finishedAt)} <span className="muted">· {ago(data.lastSync.finishedAt)} · {data.lastSync.updatedRows} updated</span></> : <span className="muted">no inventory sync yet</span>}</span>
+        {isSuper && <Link to="/inventory-sync">Inventory Sync →</Link>}
       </div>
       {s.paymentsPending > 0 && (
         <div className="alert warn">

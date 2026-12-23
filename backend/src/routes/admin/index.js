@@ -6,6 +6,7 @@ const { sign, requireAdmin } = require('../../middleware/auth');
 const { parse, z, HttpError } = require('../../lib/http');
 const { istDate, addDays, sqlIstDate, istRangeUtc } = require('../../lib/time');
 const { adminBranch, requireSuper, allBranches } = require('../../lib/branches');
+const { lastSync } = require('../../lib/inventorySync');
 
 /** What the dashboard and app need to know about the signed-in admin. */
 const adminOut = (a) => ({
@@ -136,7 +137,7 @@ router.get('/dashboard', (req, res) => {
       };
     });
   }
-  res.json({ branchId, stats, last7: series, recentOrders, lowStock, byBranch });
+  res.json({ branchId, stats, last7: series, recentOrders, lowStock, byBranch, lastSync: lastSync() });
 });
 
 // A branch manager sees only their branch's alerts; the Super Admin sees all (or one branch with ?branch=).
@@ -188,6 +189,7 @@ router.put('/settings', requireSuper, (req, res) => {
 
 router.use(require('./branches'));
 router.use(require('./catalog'));
+router.use(require('./inventorySync'));
 router.use(require('./orders'));
 router.use(require('./customers'));
 router.use(require('./reports'));

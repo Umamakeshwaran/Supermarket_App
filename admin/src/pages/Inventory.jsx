@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, inr, dt, optimistic, withStock } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Thumb, StockBadge, Empty } from '../components/ui';
 import { useApp } from '../App';
 
-const REASON = { ORDER: 'Order', CANCEL: 'Order cancelled', RESTOCK: 'Restock', ADJUST: 'Adjustment', INITIAL: 'Opening stock' };
+const REASON = { ORDER: 'Order', CANCEL: 'Order cancelled', RESTOCK: 'Restock', ADJUST: 'Adjustment', INITIAL: 'Opening stock', SYNC: 'Excel sync' };
 
 export default function Inventory() {
   const [params, setParams] = useSearchParams();
@@ -17,7 +17,8 @@ export default function Inventory() {
   if (search) q.set('search', search);
   const { data, error, loading, reload, setData } = useApi(`/admin/inventory?${q}`);
   const log = useApi(showLog ? '/admin/inventory/movements' : null);
-  const { toast, branch, branchName } = useApp();
+  const { toast, branch, branchName, isSuper, onLive } = useApp();
+  useEffect(() => onLive((ev) => ev === 'inventory:synced' && reload()), [onLive, reload]);
   const showBranch = !branch; // all branches: one row per branch and product
   const same = (x, p) => x.id === p.id && x.branchId === p.branchId;
 
@@ -54,6 +55,7 @@ export default function Inventory() {
   return (
     <>
       <PageHead title="Inventory" subtitle={`${branch ? branchName(branch) : 'All branches'} · stock updates automatically when orders are placed or cancelled`}>
+        {isSuper && <Link className="btn ghost" to="/inventory-sync">🔄 Sync from Excel</Link>}
         <button className="btn ghost" onClick={() => setShowLog(true)}>Stock movement log</button>
       </PageHead>
       <div className="tabs">

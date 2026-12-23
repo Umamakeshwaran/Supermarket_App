@@ -8,7 +8,8 @@ const KEY = 'fm_cart_v1';
 
 /** Cart lines are stored with a product snapshot so the cart renders offline; prices are re-checked at checkout. */
 export function CartProvider({ children }) {
-  const [lines, setLines] = useState({}); // { [productId]: { product, quantity } }
+  // { [productId]: { product, quantity, note } }. Quantity 0 = kept in the cart but out of stock right now; note = what changed.
+  const [lines, setLines] = useState({});
   const [loaded, setLoaded] = useState(false);
   const linesRef = useRef(lines);
   linesRef.current = lines;
@@ -43,7 +44,7 @@ export function CartProvider({ children }) {
         const { [productId]: _, ...rest } = l;
         return rest;
       }
-      return { ...l, [productId]: { ...cur, quantity: cur.quantity - 1 } };
+      return { ...l, [productId]: { ...cur, quantity: cur.quantity - 1, note: undefined } };
     });
   }, []);
 
@@ -61,7 +62,7 @@ export function CartProvider({ children }) {
         const { [productId]: _, ...rest } = l;
         return rest;
       }
-      return { ...l, [productId]: { ...l[productId], quantity } };
+      return { ...l, [productId]: { ...l[productId], quantity, note: undefined } };
     });
   }, []);
 
@@ -94,7 +95,7 @@ export function CartProvider({ children }) {
     for (const [id, line] of Object.entries(linesRef.current)) {
       const p = byId.get(Number(id));
       if (!p || p.stock <= 0) {
-        removed.push(line.product.name);
+        if (line.quantity > 0) removed.push(line.product.name);
         continue;
       }
       const max = Math.max(0, Math.min(p.stock, p.maxPerOrder || 10));
@@ -104,6 +105,42 @@ export function CartProvider({ children }) {
     linesRef.current = next;
     setLines(next);
     return { removed, capped };
+  }, []);
+
+  /**
+   * Apply the branch's latest stock to the cart. Sold-out items stay in the cart with quantity 0 (not ordered, not
+   * counted) and quantities above the stock are lowered. ids: the products that were asked about; products: the
+   * ones the branch sells. Returns what to tell the customer: [{ id, text }].
+   */
+  const applyStock = useCallback((ids, products) => {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const changes = [];
+    const next = { ...linesRef.current };
+    for (const id of ids) {
+      const line = next[id];
+      if (!line) continue; // removed while we were asking
+      const name = line.product.name;
+      const p = byId.get(Number(id));
+      const product = p ? { ...line.product, ...p } : { ...line.product, stock: 0, stockStatus: 'OUT_OF_STOCK' };
+      const max = maxFor(product);
+      if (max <= 0) {
+        // Also when it had come back meanwhile: the customer may still be reading "back in stock".
+        if (line.quantity > 0 || line.product.stock > 0) changes.push({ id, text: p ? `${name} is now out of stock.` : `${name} is no longer sold at this branch.` });
+        next[id] = { product, quantity: 0, note: p ? 'Out of stock. It will not be ordered.' : 'No longer sold at this branch.' };
+      } else if (line.quantity === 0) {
+        const back = line.product.stock <= 0;
+        if (back) changes.push({ id, text: `${name} is back in stock.` });
+        next[id] = { ...line, product, note: back ? 'Back in stock. Tap ADD to buy it.' : line.note };
+      } else if (line.quantity > max) {
+        changes.push({ id, text: `${name}: only ${max} available, so your quantity is now ${max}.` });
+        next[id] = { product, quantity: max, note: `Only ${max} available. Quantity changed from ${line.quantity} to ${max}.` };
+      } else {
+        next[id] = { ...line, product };
+      }
+    }
+    linesRef.current = next;
+    setLines(next);
+    return changes;
   }, []);
 
   const clear = useCallback(() => setLines({}), []);
@@ -125,10 +162,11 @@ export function CartProvider({ children }) {
       setQuantity,
       syncFromQuote,
       replaceFromBranch,
+      applyStock,
       clear,
       maxFor,
     };
-  }, [lines, add, decrement, remove, setQuantity, syncFromQuote, replaceFromBranch, clear]);
+  }, [lines, add, decrement, remove, setQuantity, syncFromQuote, replaceFromBranch, applyStock, clear]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

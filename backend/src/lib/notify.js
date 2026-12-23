@@ -44,7 +44,7 @@ async function sendBatch(to, title, body, data, channelId) {
 
 /** Persist an admin notification, broadcast it to open dashboards and push it to admins' phones. */
 // Socket rooms: every Super Admin joins 'admins:all'; a branch manager joins 'branch:<id>'.
-const adminRooms = (branchId) => (branchId ? ['admins:all', `branch:${branchId}`] : ['admins:all']);
+const adminRooms = (branchId) => ['admins:all', ...[branchId].flat().filter(Boolean).map((id) => `branch:${id}`)];
 
 /**
  * Persist an admin notification, broadcast it to open dashboards and push it to phones:
@@ -66,9 +66,26 @@ function notifyAdmins({ type, title, body, orderId = null, productId = null, bra
   return notification;
 }
 
-/** Broadcast a non-persisted event (e.g. order list refresh) to Super Admins and the branch's managers. */
+/** Broadcast a non-persisted event (e.g. order list refresh) to Super Admins and the managers of a branch (or several). */
 function emitAdmins(event, data, branchId = null) {
   if (io) io.to(adminRooms(branchId)).emit(event, data);
+}
+
+// ---------- Live stock for customers ----------
+// A version per branch that changes whenever its products or stock change. Open apps hear about it at once over
+// the socket, and compare versions after being offline or in the background. A restart changes every version,
+// which only makes each app load its products once more.
+const started = Date.now();
+let changes = 0;
+const versions = new Map();
+const stockVersion = (branchId) => versions.get(Number(branchId)) || `${started}`;
+
+/** Tell customers' open apps to reload products and stock: at these branches, or everywhere when none are given. */
+function stockChanged(branchIds) {
+  const ids = branchIds ? [branchIds].flat().map(Number) : require('./branches').allBranches().map((b) => b.id);
+  changes++;
+  for (const id of ids) versions.set(id, `${started}-${changes}`);
+  if (io) io.to('customers').emit('stock:changed', { versions: Object.fromEntries(ids.map((id) => [id, stockVersion(id)])) });
 }
 
 /** Emit to a specific customer's socket room (used when the app is open). */
@@ -103,4 +120,4 @@ function announceOffer(offer) {
   return { customers: people.length, phones: new Set(tokens).size };
 }
 
-module.exports = { announceOffer, setIO, notifyAdmins, emitAdmins, emitUser, pushToUser };
+module.exports = { stockVersion, stockChanged, announceOffer, setIO, notifyAdmins, emitAdmins, emitUser, pushToUser };

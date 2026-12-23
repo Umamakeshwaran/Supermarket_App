@@ -22,7 +22,7 @@ function parse(schema, data) {
 function errorHandler(err, req, res, _next) {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, details: err.details });
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
-  if (err && err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'Image must be under 5 MB' });
+  if (err && err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'The file must be under 5 MB' });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong. Please try again.' });
 }

@@ -4,7 +4,7 @@ const { HttpError } = require('./http');
 const fmt = require('./format');
 const { istDate } = require('./time');
 const { money, deliveryCharge, immediateAvailability, isSlotAvailable } = require('./delivery');
-const { notifyAdmins, emitAdmins, emitUser, pushToUser } = require('./notify');
+const { notifyAdmins, emitAdmins, emitUser, pushToUser, stockChanged } = require('./notify');
 const { getBranch, servesPincode, mapsLink } = require('./branches');
 
 // Product columns plus the branch's own price, MRP, stock and low-stock level.
@@ -263,6 +263,8 @@ function placeOrder(user, body, branch) {
   });
 
   for (const [before, after] of stockAlerts) if (after) stockAlert(before, after);
+  // The last one was sold: other customers' open apps should stop offering it.
+  if (stockAlerts.some(([, after]) => after && after.stock <= 0)) stockChanged(branch.id);
 
   const order = loadOrder(orderId);
   const when = order.deliveryType === 'IMMEDIATE'
@@ -294,6 +296,7 @@ function changeStatus(orderId, nextStatus, { actor, note, isCustomer = false } =
     throw new HttpError(409, `Cannot move order from ${STATUS_LABEL[current.status]} to ${STATUS_LABEL[nextStatus]}`);
   }
 
+  let backInStock = false;
   tx(() => {
     q.run(
       `UPDATE orders SET status = ?, cancel_reason = CASE WHEN ? = 'CANCELLED' THEN ? ELSE cancel_reason END,
@@ -303,9 +306,12 @@ function changeStatus(orderId, nextStatus, { actor, note, isCustomer = false } =
     q.run('INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)', orderId, nextStatus, note, actor);
     if (nextStatus === 'CANCELLED') {
       const items = q.all('SELECT product_id, quantity FROM order_items WHERE order_id = ?', orderId);
-      adjustStockMany(current.branch_id, items.map((it) => ({ productId: it.product_id, change: it.quantity })), 'CANCEL', current.order_no);
+      const after = adjustStockMany(current.branch_id, items.map((it) => ({ productId: it.product_id, change: it.quantity })), 'CANCEL', current.order_no);
+      backInStock = items.some((it) => after.get(it.product_id)?.stock === it.quantity);
     }
   });
+
+  if (backInStock) stockChanged(current.branch_id);
 
   const order = loadOrder(orderId);
   if (isCustomer) {

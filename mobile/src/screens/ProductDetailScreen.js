@@ -1,20 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { useCart } from '../context/CartContext';
+import { useStock } from '../context/StockContext';
 import { Button, FadeIn, PriceRow, ProductImage, Stepper, StockNote } from '../components/ui';
 import { colors, font, inr, radius } from '../theme';
 
 export default function ProductDetailScreen({ navigation, route }) {
   const [product, setProduct] = useState(route.params.product);
   const cart = useCart();
+  const { stockVersion } = useStock();
   const qty = cart.quantityOf(product.id);
 
   useEffect(() => {
     navigation.setOptions({ title: product.categoryName || 'Product' });
-    api(`/products/${product.id}`).then((d) => setProduct(d.product)).catch(() => {});
-  }, [product.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [navigation, product.categoryName]);
+
+  // Latest price and stock when the screen opens, comes back into view or the branch's stock changes.
+  useFocusEffect(
+    useCallback(() => {
+      let current = true;
+      api(`/products/${product.id}`)
+        .then((d) => current && setProduct(d.product))
+        .catch((e) => {
+          // No longer sold at this branch: show it as out of stock.
+          if (current && e.status === 404) setProduct((p) => ({ ...p, stock: 0, stockStatus: 'OUT_OF_STOCK' }));
+        });
+      return () => { current = false; };
+    }, [product.id, stockVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>

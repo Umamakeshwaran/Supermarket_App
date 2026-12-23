@@ -192,7 +192,7 @@ export default function InventorySync() {
           onDrop={(e) => { e.preventDefault(); setOver(false); read(e.dataTransfer.files[0]); }}
         >
           <strong>{busy === 'read' ? 'Checking the file…' : 'Upload the Excel file with the new stock'}</strong>
-          <span className="muted small">Columns: Branch Name, Barcode, Product Name, Quantity. You see every change before it is saved.</span>
+          <span className="muted small">Needs these columns, in any order: Branch Name, Barcode, Product Name, Quantity. Other columns are ignored. You see every change before it is saved.</span>
           <button className="btn primary" onClick={() => input.current.click()} disabled={!!busy}>⬆ Upload Excel File</button>
           <input ref={input} type="file" accept=".xlsx,.xls,.csv" hidden aria-label="Excel file" onChange={(e) => read(e.target.files[0])} />
         </div>

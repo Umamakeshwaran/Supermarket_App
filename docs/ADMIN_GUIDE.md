@@ -113,7 +113,7 @@ Need to change the time? **Reschedule delivery** in the order. Can't fulfil it? 
 
 Updates the stock of every branch from one file, for example once an hour. Open **Inventory Sync** in the menu.
 
-1. **Download Excel Template**: lists every product that has a barcode, at every branch. Fill in **Quantity**. Your own file works too if it has these four columns: **Branch Name, Barcode, Product Name, Quantity**.
+1. **Download Excel Template**: lists every product that has a barcode, at every branch. Fill in **Quantity**. Your own file works too if it has these four column headings: **Branch Name, Barcode, Product Name, Quantity**. They can be in any order, with any number of other columns, which are ignored. The names must match (capitals and spaces don't matter): a column called "Stock" or "Qty" is not read as Quantity.
 2. **Upload Excel File** (.xlsx, .xls or .csv, up to 5 MB and 20,000 rows). Nothing changes yet.
 3. **Check the preview**: current stock, new stock and the action for each row. Rows under **To review** are skipped: unknown branch or barcode, missing or wrong quantity, or the same product twice for one branch. **Error report** downloads them with the reason.
 4. **Confirm & Sync**. Customers with the app open see the new stock within seconds.

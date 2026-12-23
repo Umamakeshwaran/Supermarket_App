@@ -364,6 +364,19 @@ const ok = (msg) => console.log('  ✔', msg);
     let over = false;
     try { await call('POST', '/orders', { items: [{ productId: p1.id, quantity: 10 }], deliveryType: 'REGULAR', deliveryDate: day.date, slotId: slot.id }, t, { 'X-Branch-Id': String(b1.id) }); } catch (e) { over = /409/.test(e.message) && /Only 9/.test(e.message); }
     if (!over) throw new Error('order above the synced stock accepted');
+    // Any number of extra columns, any order: only the four required ones are read.
+    {
+      const wide = Array.from({ length: 300 }, (_, i) => `Extra ${i + 1}`);
+      const head = ['Stock', 'Item', 'Store', 'Qty', ...wide, 'QUANTITY', 'Old Quantity', 'Product_Name', 'MRP', 'branch name ', 'Barcode'];
+      const wideRow = [999, 'Wrong item', 'Wrong store', 888, ...wide.map(() => 7), 14, 777, p1.name, 5, b1.name, p1.barcode];
+      const w = await upload([['Stock report'], [], head, wideRow]);
+      const only = w.rows?.[0];
+      if (w.status !== 201 || w.summary.valid !== 1 || only.quantity !== 14 || only.branchName !== b1.name || only.note) throw new Error('extra columns confused the sync: ' + JSON.stringify(w).slice(0, 300));
+      const without = await upload([['Branch Name', 'Barcode', 'Product Name', 'Stock'], [b1.name, p1.barcode, p1.name, 5]]);
+      const twoQty = await upload([['Branch Name', 'Barcode', 'Product Name', 'Quantity', 'Quantity'], [b1.name, p1.barcode, p1.name, 5, 6]]);
+      if (without.status !== 400 || !/Missing column: Quantity/.test(without.error) || twoQty.status !== 400 || !/More than one column/.test(twoQty.error)) throw new Error('unclear columns accepted');
+      ok('inventory sync: four columns found among 300+ in any order, similar names ignored, unclear ones refused');
+    }
     for (const p of [p1, p2]) await call('DELETE', `/admin/products/${p.id}`, null, a);
     ok('inventory sync: CSV keeps leading zeros, older uploads refused, wrong files and managers refused, orders above stock refused');
   }

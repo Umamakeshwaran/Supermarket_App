@@ -14,12 +14,6 @@ const PREVIEW_MINUTES = 60; // a comparison older than this must be made again
 const CHUNK = 500; // rows per SQL statement
 
 const HEADERS = ['Branch Name', 'Barcode', 'Product Name', 'Quantity'];
-const COLUMN_NAMES = {
-  branch: ['branch name', 'branch', 'store', 'store name'],
-  barcode: ['barcode', 'bar code', 'ean', 'upc', 'barcode number', 'barcode no'],
-  name: ['product name', 'product', 'item', 'item name'],
-  quantity: ['quantity', 'qty', 'stock', 'stock quantity', 'new stock'],
-};
 const norm = (s) => String(s ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const letters = (s) => norm(s).replace(/[^\p{L}\p{N}]/gu, '');
 
@@ -42,27 +36,41 @@ function openWorkbook(buffer, fileName) {
   }
 }
 
-/** Find the sheet and row with the column headings (they may be below a title). */
+/**
+ * Find the four required columns by their headings, wherever they are: any order, any number of other columns,
+ * on any sheet, up to 9 rows below a title. Only these exact names count (capitals, spaces and punctuation don't
+ * matter), so an extra column such as "Stock" or "Item" is never read by mistake.
+ */
 function findTable(wb) {
-  let best = null;
+  const required = [['branch', HEADERS[0]], ['barcode', HEADERS[1]], ['name', HEADERS[2]], ['quantity', HEADERS[3]]];
+  const keyOf = new Map(required.map(([key, label]) => [letters(label), key]));
+  const labels = Object.fromEntries(required);
+  const need = `The file needs these four column headings: ${HEADERS.join(', ')}. They can be in any order, and other columns are ignored.`;
+  let best = null; // the closest row, to say which headings are missing
   for (const name of wb.SheetNames) {
     const ws = wb.Sheets[name];
     if (!ws || !ws['!ref']) continue;
     const range = XLSX.utils.decode_range(ws['!ref']);
     for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 9); r++) {
       const cols = {};
-      for (let c = range.s.c; c <= Math.min(range.e.c, range.s.c + 50); c++) {
-        const h = norm(ws[XLSX.utils.encode_cell({ r, c })]?.v);
-        for (const [key, names] of Object.entries(COLUMN_NAMES)) if (cols[key] === undefined && names.includes(h)) cols[key] = c;
+      const twice = new Set();
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const cell = ws[XLSX.utils.encode_cell({ r, c })];
+        const key = cell && keyOf.get(letters(cell.v));
+        if (!key) continue;
+        if (cols[key] === undefined) cols[key] = c;
+        else twice.add(labels[key]);
       }
-      const missing = Object.keys(COLUMN_NAMES).filter((k) => cols[k] === undefined);
-      if (!missing.length) return { ws, range, headerRow: r, cols };
+      const missing = required.filter(([key]) => cols[key] === undefined).map(([, label]) => label);
+      if (!missing.length) {
+        if (twice.size) throw new HttpError(400, `More than one column is named ${[...twice].join(', ')}. Rename or remove the extra one, so the right column is used.`);
+        return { ws, range, headerRow: r, cols };
+      }
       if (!best || missing.length < best.length) best = missing;
     }
   }
-  const label = { branch: 'Branch Name', barcode: 'Barcode', name: 'Product Name', quantity: 'Quantity' };
-  if (!best || best.length === 4) throw new HttpError(400, `No column headings found. The first row must be: ${HEADERS.join(', ')}.`);
-  throw new HttpError(400, `Missing column${best.length > 1 ? 's' : ''}: ${best.map((k) => label[k]).join(', ')}. The first row must be: ${HEADERS.join(', ')}.`);
+  if (!best || best.length === 4) throw new HttpError(400, `No column headings found. ${need}`);
+  throw new HttpError(400, `Missing column${best.length > 1 ? 's' : ''}: ${best.join(', ')}. ${need}`);
 }
 
 const cellText = (cell) => (!cell || cell.v === undefined || cell.v === null ? '' : cell.t === 'e' ? cell.w || '#ERROR' : String(cell.v).trim());

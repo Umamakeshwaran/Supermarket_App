@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, inr, dt, optimistic, withStock } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Thumb, StockBadge, Empty } from '../components/ui';
-import { SearchBox } from '../components/barcode';
 import { useApp } from '../App';
 
 const REASON = { ORDER: 'Order', CANCEL: 'Order cancelled', RESTOCK: 'Restock', ADJUST: 'Adjustment', INITIAL: 'Opening stock' };
@@ -63,7 +62,7 @@ export default function Inventory() {
         ))}
       </div>
       <div className="toolbar">
-        <SearchBox value={search} onChange={setSearch} />
+        <input type="search" placeholder="Search by name or barcode…" aria-label="Search by name or barcode" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? <Loader /> : data && data.items.length === 0 ? <Empty icon="📦" title="Nothing here" >No products match this filter.</Empty> : data && (

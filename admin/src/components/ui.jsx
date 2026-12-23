@@ -8,7 +8,7 @@ export function useApi(path, deps = []) {
   const [loading, setLoading] = useState(true);
   const seq = useRef(0);
   const load = useCallback(async () => {
-    // Typing (or a barcode scanner) can start many loads at once: only the newest answer counts.
+    // Typing can start many loads at once: only the newest answer counts.
     const n = ++seq.current;
     if (!path) return;
     setLoading(true);

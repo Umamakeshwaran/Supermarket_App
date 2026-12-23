@@ -105,7 +105,7 @@ Need to change the time? **Reschedule delivery** in the order. Can't fulfil it? 
 - Stock decreases automatically when an order is placed and increases if it is cancelled.
 - *Inventory → Low stock / Out of stock* tabs; **+10** for quick restock; **Adjust…** to add a supplier delivery, remove damaged items, or set an exact count after a stock-take.
 - Low-stock and out-of-stock alerts appear in the 🔔 panel.
-- **Barcodes**: the Barcode column shows each product's code. Search by name or barcode, or press **📷 Scan** next to the search box (camera or photo; the camera needs the dashboard's `https://` address).
+- **Barcodes**: the Barcode column shows each product's code. Search by name or barcode.
 - *Stock movement log* shows every change with reason and reference.
 
 ## Payments to reconcile

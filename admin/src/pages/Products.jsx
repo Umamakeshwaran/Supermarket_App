@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, inr, optimistic } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Thumb, StockBadge, Empty } from '../components/ui';
-import { SearchBox } from '../components/barcode';
 import { useApp } from '../App';
 
 const EMPTY = {
@@ -276,7 +275,7 @@ export default function Products() {
         {isSuper && <button className="btn primary" onClick={() => setEditing('new')}>＋ Add product</button>}
       </PageHead>
       <div className="toolbar">
-        <SearchBox value={search} onChange={setSearch} />
+        <input type="search" placeholder="Search by name or barcode…" aria-label="Search by name or barcode" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">All categories</option>
           {(cats.data?.categories || []).map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}

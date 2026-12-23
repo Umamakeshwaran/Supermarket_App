@@ -112,6 +112,19 @@ const ok = (msg) => console.log('  ✔', msg);
   if (saved.settings.store_name !== 'Smoke Store' || (await call('GET', '/store')).name !== 'Smoke Store') throw new Error('settings change not visible (stale cache)');
   await call('PUT', '/admin/settings', { store_name: oldName }, a);
   ok('cache refreshes after admin edits (categories, offers, settings)');
+  const homeMin = (await call('GET', '/store')).returnHomeMinutes;
+  if (!(homeMin >= 1)) throw new Error('return-to-Home minutes missing from /store');
+  await call('PUT', '/admin/settings', { return_home_minutes: '2' }, a);
+  if ((await call('GET', '/store')).returnHomeMinutes !== 2) throw new Error('return-to-Home minutes not updated');
+  for (const bad of ['0', '121', '2.5', 'abc', '']) {
+    let status = '';
+    try { await call('PUT', '/admin/settings', { return_home_minutes: bad }, a); } catch (e) { status = e.message; }
+    if (!/400/.test(status)) throw new Error(`return-to-Home minutes accepted "${bad}"`);
+  }
+  await call('PUT', '/admin/settings', { return_home_minutes: homeMin }, a);
+  const few = (await call('GET', '/products?inStock=true&limit=3')).products;
+  if (few.length !== 3 || few.some((x) => x.stock <= 0)) throw new Error('in-stock product limit wrong');
+  ok('return-to-Home setting (1-120 minutes) and in-stock Home products');
 
   const sales = await call('GET', '/admin/reports/sales?period=daily', null, a); ok(`sales report ${sales.series.length} rows, gross ₹${sales.summary.gross_sales}`);
   for (const p of ['weekly', 'monthly']) await call('GET', `/admin/reports/sales?period=${p}`, null, a);

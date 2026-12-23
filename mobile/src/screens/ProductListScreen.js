@@ -33,7 +33,7 @@ export default function ProductListScreen({ navigation, route }) {
   const [category, setCategory] = useState(params.categoryId || null);
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [filters, setFilters] = useState({ sort: 'popular', inStock: false, onOffer: !!params.onOffer, min: '', max: '' });
+  const [filters, setFilters] = useState({ sort: 'popular', inStock: !!params.inStock, onOffer: !!params.onOffer, min: '', max: '' });
   const [showFilters, setShowFilters] = useState(false);
   const [products, setProducts] = useState(null);
   const [error, setError] = useState('');

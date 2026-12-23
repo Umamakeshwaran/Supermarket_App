@@ -67,7 +67,7 @@ Dashboard, Orders, Stock and an open order refresh every 30 seconds while on scr
 
 ## First-time setup (15 minutes)
 
-1. **Settings**: store name, phone, **UPI ID** (shown to customers who pay by UPI), opening/closing time, delivery charges, free-delivery threshold, minimum order, immediate-delivery ETA, serviceable PIN codes. Change the admin password at the bottom.
+1. **Settings**: store name, phone, **UPI ID** (shown to customers who pay by UPI), opening/closing time, delivery charges, free-delivery threshold, minimum order, immediate-delivery ETA, serviceable PIN codes, and *Return to Home after* (default 5 minutes): a customer who leaves the app that long comes back to the Home page, still logged in and with their cart. Change the admin password at the bottom.
 2. **Delivery**: review time slots (label, time, maximum orders per slot). Block holidays under *Holidays / no-delivery dates*.
 3. **Categories**: rename or add aisles; pick an emoji or upload an image and a tile colour.
 4. **Products**: edit sample products or add your own: name, category, unit (e.g. `1 kg`), selling price, MRP, stock, low-stock alert level, max per order, image (upload a square JPG/PNG under 5 MB), *Featured* and *Visible* switches.

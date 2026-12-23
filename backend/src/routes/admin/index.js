@@ -172,6 +172,11 @@ router.get('/settings', (req, res) => res.json({ settings: getSettings() }));
 router.put('/settings', requireSuper, (req, res) => {
   const allowed = Object.keys(DEFAULT_SETTINGS);
   const body = parse(z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])), req.body);
+  if ('return_home_minutes' in body) {
+    const m = Number(body.return_home_minutes);
+    if (typeof body.return_home_minutes === 'boolean' || !Number.isInteger(m) || m < 1 || m > 120) throw new HttpError(400, 'Return to Home must be a whole number of minutes from 1 to 120');
+    body.return_home_minutes = m;
+  }
   for (const [k, v] of Object.entries(body)) {
     if (!allowed.includes(k)) continue;
     if (/_time$/.test(k) && !/^\d{2}:\d{2}$/.test(String(v))) throw new HttpError(400, `${k} must be HH:MM`);

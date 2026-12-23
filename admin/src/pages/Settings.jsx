@@ -52,6 +52,9 @@ export default function Settings() {
         <Field label="Minimum order amount"><input type="number" min="0" value={s.min_order_amount} onChange={set('min_order_amount')} /></Field>
         <Field label="Booking window (days ahead)"><input type="number" min="1" max="30" value={s.booking_days_ahead} onChange={set('booking_days_ahead')} /></Field>
         <Field label="Slot cut-off (minutes before slot start)"><input type="number" min="0" value={s.slot_cutoff_minutes} onChange={set('slot_cutoff_minutes')} /></Field>
+
+        <h3 className="span-2">Customer app</h3>
+        <Field label="Return to Home after (minutes away)" hint="A customer who comes back to the app sooner continues where they left off. After this long, the app opens on Home. They stay logged in and keep their cart."><input type="number" required min="1" max="120" step="1" value={s.return_home_minutes} onChange={set('return_home_minutes')} /></Field>
         <div className="span-2"><button className="btn primary">Save settings</button></div>
       </form>}
 

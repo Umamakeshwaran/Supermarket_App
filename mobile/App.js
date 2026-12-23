@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NavigationContainer, DefaultTheme, StackActions, createNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, CommonActions, DefaultTheme, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Notifications from 'expo-notifications';
@@ -21,6 +21,7 @@ import CartScreen from './src/screens/CartScreen';
 import { InvoiceScreen, OrderDetailScreen, OrdersScreen, OrderSuccessScreen } from './src/screens/OrderScreens';
 import { AccountScreen, ChangePasswordScreen, DeleteAccountScreen, EditProfileScreen } from './src/screens/AccountScreens';
 import OfferPopup, { markOfferSeen, offerParams } from './src/components/OfferPopup';
+import useReturnHome from './src/useReturnHome';
 import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator();
@@ -94,6 +95,14 @@ function Root() {
   const [navReady, setNavReady] = useState(false);
   const response = Notifications.useLastNotificationResponse();
   const handled = useRef(null);
+  const openedFromAlert = useRef(0);
+
+  // Customers who were away longer than the store's limit start again on Home, unless they came back
+  // by tapping a notification: that opens what it is about.
+  useReturnHome(!!user && !admin, () => {
+    if (!navigationRef.isReady() || Date.now() - openedFromAlert.current < 3000) return;
+    navigationRef.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Tabs' }] }));
+  });
 
   // Tapping a notification opens what it is about, also when the app was closed: customers get the offer's
   // products or their order, admins get the order or the stock list.
@@ -103,6 +112,7 @@ function Root() {
     const { identifier, content } = response.notification.request;
     if (handled.current === identifier) return;
     handled.current = identifier;
+    openedFromAlert.current = Date.now();
     const data = content.data || {};
     if (admin) {
       if (data.orderId) navigationRef.navigate('AdminOrderDetail', { id: Number(data.orderId) });

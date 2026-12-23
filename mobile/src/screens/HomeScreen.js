@@ -16,12 +16,12 @@ function greeting() {
   return 'Good evening';
 }
 
-const HOME_PATHS = ['/categories', '/offers', '/products?featured=true', '/products?onOffer=true&sort=discount', '/store'];
+const HOME_PATHS = ['/categories', '/offers', '/products?featured=true', '/products?onOffer=true&sort=discount', '/store', '/products?inStock=true&limit=20'];
 
 function fromCache() {
-  const [c, o, f, d, st] = HOME_PATHS.map(peek);
+  const [c, o, f, d, st, a] = HOME_PATHS.map(peek);
   if (!c || !o || !f || !d || !st) return null;
-  return { categories: c.categories, offers: o.offers, featured: f.products, deals: d.products.slice(0, 10), store: st };
+  return { categories: c.categories, offers: o.offers, featured: f.products, deals: d.products.slice(0, 10), store: st, available: a?.products || [] };
 }
 
 export default function HomeScreen({ navigation }) {
@@ -37,8 +37,8 @@ export default function HomeScreen({ navigation }) {
 
   const load = useCallback(async () => {
     try {
-      const [c, o, f, d, st] = await Promise.all(HOME_PATHS.map((p) => api(p)));
-      setData({ categories: c.categories, offers: o.offers, featured: f.products, deals: d.products.slice(0, 10), store: st });
+      const [c, o, f, d, st, a] = await Promise.all(HOME_PATHS.map((p) => api(p)));
+      setData({ categories: c.categories, offers: o.offers, featured: f.products, deals: d.products.slice(0, 10), store: st, available: a.products });
       setError('');
     } catch (e) {
       setError(e.message);
@@ -193,6 +193,20 @@ export default function HomeScreen({ navigation }) {
               </Section>
               </LazyView>
             )}
+
+            {data.available.length > 0 && (
+              <LazyView>
+              <Section title="🛒 Available now" action="View all"
+                onAction={() => navigation.navigate('ProductList', { inStock: true, title: 'Available now' })}>
+                {branch ? <Text style={s.availableAt}>In stock at {branch.name}</Text> : null}
+                <View style={s.grid}>
+                  {data.available.map((p) => (
+                    <View key={p.id} style={s.gridCell}><ProductCard product={p} onPress={() => openProduct(p)} /></View>
+                  ))}
+                </View>
+              </Section>
+              </LazyView>
+            )}
           </>
         ) : null}
       </ScrollView>
@@ -231,6 +245,9 @@ const s = StyleSheet.create({
   offerSub: { color: 'rgba(255,255,255,0.9)', fontSize: font.sm, marginTop: 2 },
   offerCta: { color: '#fff', fontWeight: '800', marginTop: 10 },
   offerEmoji: { fontSize: 60, marginLeft: 6 },
+  availableAt: { color: colors.ink2, fontSize: font.sm, paddingHorizontal: 16, marginTop: -4, marginBottom: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: 16, rowGap: 12 },
+  gridCell: { width: '48.5%' },
   catGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10 },
   catCell: { width: '25%', paddingHorizontal: 4, marginBottom: 14 },
   catIcon: { width: 70, height: 70, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

@@ -18,7 +18,7 @@ Money values are numbers in ₹. Dates are `YYYY-MM-DD` in IST; timestamps are I
 | GET | `/branches/:id` | One branch customers can see (404 if Inactive) |
 | GET | `/store` | Store name, phone, UPI ID, delivery charges, minimum order, and the selected `branch` |
 | GET | `/categories` | Active categories with product counts at the branch |
-| GET | `/products` | Only products sold at the branch, with its price, MRP and stock. Query: `ids=1,2,3` (re-price a cart), `search`, `search`, `category`, `featured=true`, `inStock=true`, `onOffer=true`, `minPrice`, `maxPrice`, `sort` (`popular`, `price_asc`, `price_desc`, `discount`, `name`, `newest`) |
+| GET | `/products` | Only products sold at the branch, with its price, MRP and stock. Query: `ids=1,2,3` (re-price a cart), `search`, `search`, `category`, `featured=true`, `inStock=true`, `limit` (1-500), `onOffer=true`, `minPrice`, `maxPrice`, `sort` (`popular`, `price_asc`, `price_desc`, `discount`, `name`, `newest`) |
 | GET | `/products/:id` | One product at the branch; `404` if that branch does not sell it |
 | GET | `/offers/announcement` | Newest active offer announced in the last 3 days at this branch: `{ offer: {id, title, subtitle, badge, color, emoji, categoryId, notifiedAt} \| null }`. The app shows it once as a pop-up |
 | GET | `/offers` | Active offers for all branches plus the branch's own |
@@ -65,7 +65,7 @@ Payment: `paymentStatus` `PENDING` until the admin records `PAID` with `paymentM
 | Branches | Body fields: `code, name, address, area, city, state, pincode, phone, mapsUrl, lat, lng, openTime, closeTime, deliveryPincodes, deliveryRadiusKm, immediateEnabled, immediateEtaMinutes, regularEnabled, status, statusNote, sortOrder`. A `mapsUrl` with coordinates fills `lat`/`lng` when they are empty. Managers may change phone, hours, delivery switches and status (Active / Temporarily closed only). `GET/POST /admin/branches`, `GET/PUT/DELETE /admin/branches/:id`. POST accepts `copyFromBranchId` (copies the range with stock 0). Managers may only change phone, hours and delivery switches of their branch. Deleting a branch with orders switches it off instead |
 | Staff | `GET/POST /admin/staff`, `PUT/DELETE /admin/staff/:id` `{name, email, password?, role, branchId?}` (Super Admin only) |
 | Notifications | `GET /admin/notifications`, `POST /admin/notifications/read {ids?}` |
-| Settings | `GET /admin/settings`, `PUT /admin/settings {key: value}` |
+| Settings | `GET /admin/settings`, `PUT /admin/settings {key: value}`. `return_home_minutes` (1-120, default 5) reaches the app as `returnHomeMinutes` in `GET /store` |
 | Uploads | `POST /admin/uploads` (multipart field `image`, ≤5 MB) → `{url}` |
 | Categories | `GET/POST /admin/categories`, `PUT/DELETE /admin/categories/:id` |
 | Products | `GET /admin/products?search&category&stock=low\|out[&branch]`, `GET/PUT/DELETE /admin/products/:id`, `POST /admin/products`. Body includes `branches: [{branchId, isAvailable, price, mrp?, stock, lowStockThreshold}]`. `PUT /admin/products/:id/branches/:branchId` changes one branch's price, stock and availability |

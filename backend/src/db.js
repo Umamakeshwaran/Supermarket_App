@@ -344,6 +344,7 @@ const DEFAULT_SETTINGS = {
   booking_days_ahead: '7',
   slot_cutoff_minutes: '60',
   serviceable_pincodes: '',
+  return_home_minutes: '5', // app: back to Home after this many minutes away
 };
 const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
 for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);

@@ -41,6 +41,7 @@ router.get('/store', (req, res) => {
     immediateCharge: Number(s.immediate_charge),
     minOrderAmount: Number(s.min_order_amount),
     currency: 'INR',
+    returnHomeMinutes: Number(s.return_home_minutes) || 5,
   });
 });
 
@@ -101,11 +102,12 @@ router.get('/products', (req, res) => {
     where.push('bp.price <= ?');
     params.push(Number(maxPrice));
   }
+  const limit = Math.min(500, Math.max(1, Math.floor(num(req.query.limit) ?? 500)));
   const rows = q.all(
     `SELECT ${BRANCH_PRODUCT_COLS}, c.name AS category_name FROM products p
        JOIN branch_products bp ON bp.product_id = p.id AND bp.branch_id = ?
        LEFT JOIN categories c ON c.id = p.category_id
-      WHERE ${where.join(' AND ')} ORDER BY ${SORTS[sort] || SORTS.popular} LIMIT 500`,
+      WHERE ${where.join(' AND ')} ORDER BY ${SORTS[sort] || SORTS.popular} LIMIT ${limit}`,
     ...params
   );
   res.json({ products: rows.map(fmt.product) });

@@ -33,7 +33,7 @@ At least one branch always stays open for orders. *Remove* deletes a branch with
 
 **Products**: the product form has a **Branch location, price and stock** table. Tick *Sold at* for each branch that sells it and enter that branch's price, MRP, stock and low-stock alert level. Use the branch filter at the top to see one branch's prices and stock.
 
-**Barcode** (Super Admin, in Add product and Edit): type it, use a USB/Bluetooth scanner in the field, or press **📷 Scan** to use the camera or a photo. Leading zeros are kept. If another product already has the barcode, a warning names it and saving asks you to confirm. The camera needs the `https://` address of the dashboard. Customers don't see barcodes.
+**Barcode** (Super Admin, in Add product and Edit): the first field in the form; type it in. Leading zeros are kept. If another product already has the barcode, a warning names it and saving asks you to confirm. Customers don't see barcodes.
 
 **Customers** choose their branch in the app: it is suggested from their location (or their delivery PIN code if location is off), and they can change it on the Home screen. Every order belongs to the branch it was placed at, and new-order alerts name the branch. Managers get alerts only for their branch.
 
@@ -105,7 +105,7 @@ Need to change the time? **Reschedule delivery** in the order. Can't fulfil it? 
 - Stock decreases automatically when an order is placed and increases if it is cancelled.
 - *Inventory → Low stock / Out of stock* tabs; **+10** for quick restock; **Adjust…** to add a supplier delivery, remove damaged items, or set an exact count after a stock-take.
 - Low-stock and out-of-stock alerts appear in the 🔔 panel.
-- **Barcodes**: the Barcode column shows each product's code. Search by name or barcode, or press **📷 Scan** next to the search box.
+- **Barcodes**: the Barcode column shows each product's code. Search by name or barcode, or press **📷 Scan** next to the search box (camera or photo; the camera needs the dashboard's `https://` address).
 - *Stock movement log* shows every change with reason and reference.
 
 ## Payments to reconcile

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, inr, optimistic } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Thumb, StockBadge, Empty } from '../components/ui';
-import { BarcodeScanner, SearchBox } from '../components/barcode';
+import { SearchBox } from '../components/barcode';
 import { useApp } from '../App';
 
 const EMPTY = {
@@ -53,9 +53,8 @@ function initialLines(product, branches) {
   });
 }
 
-/** Barcode: typed, read by a USB/Bluetooth scanner, or scanned with the camera. Warns when another product has it. */
+/** Barcode, entered by hand. Warns when another product has it. */
 function BarcodeField({ value, onChange, original, exceptId }) {
-  const [scanning, setScanning] = useState(false);
   const [dupes, setDupes] = useState([]);
   const code = value.replace(/\s+/g, '');
   useEffect(() => {
@@ -72,22 +71,18 @@ function BarcodeField({ value, onChange, original, exceptId }) {
   return (
     <div className="field span-2">
       <label className="field-label" htmlFor="barcode">Barcode</label>
-      <div className="row">
-        <input id="barcode" className="grow mono" value={value} onChange={(e) => onChange(e.target.value)} maxLength={80}
-          placeholder="e.g. 8901030865237" autoComplete="off" spellCheck={false} aria-describedby="barcode-note"
-          // Handheld scanners press Enter after the code: that must not submit a half-filled form.
-          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
-        <button type="button" className="btn ghost" onClick={() => setScanning(true)}>📷 Scan</button>
-      </div>
+      <input id="barcode" className="mono" value={value} onChange={(e) => onChange(e.target.value)} maxLength={80}
+        placeholder="e.g. 8901030865237" autoComplete="off" spellCheck={false} aria-describedby="barcode-note"
+        // Enter here must not submit a half-filled form.
+        onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
       <div id="barcode-note" aria-live="polite">
-        {dupes.length > 0 ? (
+        {dupes.length > 0 && (
           <div className="alert warn barcode-warn">
             ⚠️ {code === original ? 'This barcode is also on' : 'This barcode is already used by'}{' '}
             {dupes.map((d) => `${d.name} (${d.unit}${d.isActive ? '' : ', hidden'})`).join(', ')}.
           </div>
-        ) : <span className="field-hint">Type it, use a handheld scanner, or scan with the camera. Leading zeros are kept.</span>}
+        )}
       </div>
-      {scanning && <BarcodeScanner onClose={() => setScanning(false)} onScan={(c) => { setScanning(false); onChange(c); }} />}
     </div>
   );
 }
@@ -170,8 +165,8 @@ function ProductForm({ product, categories, branches, onClose, onSaved }) {
     >
       <form id="pf" onSubmit={save} className="form-grid">
         {error && <div className="alert error span-2">{error}</div>}
-        <Field label="Product name *" span><input value={f.name} onChange={set('name')} required /></Field>
         <BarcodeField value={f.barcode} original={product?.barcode} exceptId={product?.id} onChange={(barcode) => setF((x) => ({ ...x, barcode }))} />
+        <Field label="Product name *" span><input value={f.name} onChange={set('name')} required /></Field>
         <Field label="Category">
           <select value={f.categoryId} onChange={set('categoryId')}>
             <option value="">— None —</option>

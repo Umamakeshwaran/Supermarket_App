@@ -179,6 +179,28 @@ const ok = (msg) => console.log('  ✔', msg);
   if (seenB.price !== 45 || seenB.stock !== 7 || !hiddenAtA) throw new Error('branch-only product shown wrongly');
   ok('product assigned to one branch: own price/stock there, hidden at the other');
 
+  // Barcodes: text with leading zeros, duplicate warning, search, admin only.
+  const bc = '00' + String(Date.now()).slice(-10) + '7'; // 13 digits
+  const base = { name: 'Smoke Branch Item', price: 50, unit: '1 pc', categoryId: categories[0].id };
+  const putBc = (id, body) => call('PUT', `/admin/products/${id}`, { ...base, ...body }, a);
+  if ((await putBc(only.id, { barcode: ` ${bc.slice(0, 1)} ${bc.slice(1)} ` })).product.barcode !== bc) throw new Error('barcode not saved as typed');
+  if ((await putBc(only.id, {})).product.barcode !== bc) throw new Error('older client wiped the barcode');
+  const status = async (fn) => { try { await fn(); return 200; } catch (e) { return Number(/-> (\d+)/.exec(e.message)?.[1]); } };
+  if ((await status(() => putBc(only.id, { barcode: 123 }))) !== 400) throw new Error('numeric barcode accepted');
+  const twin = { ...base, name: 'Smoke Twin', barcode: bc };
+  if ((await status(() => call('POST', '/admin/products', twin, a))) !== 409) throw new Error('duplicate barcode not flagged');
+  if ((await status(() => call('POST', '/admin/products', { ...twin, barcode: bc.slice(1) }, a))) !== 409) throw new Error('UPC form of the same barcode not flagged');
+  const dup = (path) => call('GET', `/admin/products/barcode-check?barcode=${bc}${path}`, null, a);
+  if ((await dup('')).duplicates[0]?.id !== only.id || (await dup(`&except=${only.id}`)).duplicates.length) throw new Error('barcode check wrong');
+  const twinSaved = (await call('POST', '/admin/products', { ...twin, allowDuplicateBarcode: true }, a)).product;
+  await putBc(twinSaved.id, { name: 'Smoke Twin', barcode: bc, price: 51 }); // unchanged barcode: no second warning
+  await call('DELETE', `/admin/products/${twinSaved.id}`, null, a);
+  const byBc = (await call('GET', `/admin/products?search=${bc}`, null, a)).products;
+  const invBc = (await call('GET', `/admin/inventory?search=${bc}`, null, a)).items;
+  if (byBc.length !== 1 || byBc[0].id !== only.id || !invBc.length || invBc.some((i) => i.barcode !== bc)) throw new Error('barcode search wrong');
+  if ('barcode' in (await call('GET', `/products/${only.id}`, null, null, hB)).product) throw new Error('barcode shown to customers');
+  ok(`barcode ${bc}: leading zeros kept, duplicates flagged, found in products and inventory`);
+
   // Branch manager limited to their branch.
   const mgrEmail = `mgr${Date.now()}@smoke.local`;
   const staff = (await call('POST', '/admin/staff', { name: 'Smoke Manager', email: mgrEmail, role: 'BRANCH_MANAGER', branchId: B, password: 'Manager@123' }, a)).staff;

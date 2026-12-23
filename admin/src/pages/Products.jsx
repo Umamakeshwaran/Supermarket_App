@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, inr, optimistic } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Thumb, StockBadge, Empty } from '../components/ui';
+import { BarcodeScanner, SearchBox } from '../components/barcode';
 import { useApp } from '../App';
 
 const EMPTY = {
-  name: '', description: '', categoryId: '', price: '', mrp: '', unit: '1 pc', stock: 0,
+  name: '', barcode: '', description: '', categoryId: '', price: '', mrp: '', unit: '1 pc', stock: 0,
   lowStockThreshold: 10, maxPerOrder: 10, imageUrl: '', emoji: '', isFeatured: false, isActive: true,
 };
 
@@ -52,10 +53,49 @@ function initialLines(product, branches) {
   });
 }
 
+/** Barcode: typed, read by a USB/Bluetooth scanner, or scanned with the camera. Warns when another product has it. */
+function BarcodeField({ value, onChange, original, exceptId }) {
+  const [scanning, setScanning] = useState(false);
+  const [dupes, setDupes] = useState([]);
+  const code = value.replace(/\s+/g, '');
+  useEffect(() => {
+    setDupes([]);
+    if (!code) return;
+    let live = true;
+    const t = setTimeout(() => {
+      api(`/admin/products/barcode-check?barcode=${encodeURIComponent(code)}&except=${exceptId || ''}`)
+        .then((d) => live && setDupes(d.duplicates))
+        .catch(() => {}); // the server checks again on save
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [code, exceptId]);
+  return (
+    <div className="field span-2">
+      <label className="field-label" htmlFor="barcode">Barcode</label>
+      <div className="row">
+        <input id="barcode" className="grow mono" value={value} onChange={(e) => onChange(e.target.value)} maxLength={80}
+          placeholder="e.g. 8901030865237" autoComplete="off" spellCheck={false} aria-describedby="barcode-note"
+          // Handheld scanners press Enter after the code: that must not submit a half-filled form.
+          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
+        <button type="button" className="btn ghost" onClick={() => setScanning(true)}>📷 Scan</button>
+      </div>
+      <div id="barcode-note" aria-live="polite">
+        {dupes.length > 0 ? (
+          <div className="alert warn barcode-warn">
+            ⚠️ {code === original ? 'This barcode is also on' : 'This barcode is already used by'}{' '}
+            {dupes.map((d) => `${d.name} (${d.unit}${d.isActive ? '' : ', hidden'})`).join(', ')}.
+          </div>
+        ) : <span className="field-hint">Type it, use a handheld scanner, or scan with the camera. Leading zeros are kept.</span>}
+      </div>
+      {scanning && <BarcodeScanner onClose={() => setScanning(false)} onScan={(c) => { setScanning(false); onChange(c); }} />}
+    </div>
+  );
+}
+
 function ProductForm({ product, categories, branches, onClose, onSaved }) {
   // The list may show one branch's price; the form edits the product's base figures.
   const base = product?.base || {};
-  const [f, setF] = useState(product ? { ...EMPTY, ...product, ...base, categoryId: product.categoryId || '', mrp: (base.mrp ?? product.mrp) || '' } : EMPTY);
+  const [f, setF] = useState(product ? { ...EMPTY, ...product, ...base, barcode: product.barcode || '', categoryId: product.categoryId || '', mrp: (base.mrp ?? product.mrp) || '' } : EMPTY);
   const [lines, setLines] = useState(() => initialLines(product, branches));
   const setLine = (i, k, v) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   // Typing the base price fills it in for branches that still have no price of their own.
@@ -89,6 +129,7 @@ function ProductForm({ product, categories, branches, onClose, onSaved }) {
       maxPerOrder: Number(f.maxPerOrder),
       imageUrl: f.imageUrl || null,
       emoji: f.emoji || null,
+      barcode: f.barcode || null,
       branches: lines.map((l) => ({
         branchId: l.branchId,
         isAvailable: l.isAvailable,
@@ -100,10 +141,18 @@ function ProductForm({ product, categories, branches, onClose, onSaved }) {
     };
     delete body.branchId;
     delete body.isAvailable;
+    const send = (extra) => (product
+      ? api(`/admin/products/${product.id}`, { method: 'PUT', body: { ...body, ...extra } })
+      : api('/admin/products', { method: 'POST', body: { ...body, ...extra } }));
     try {
-      const d = product
-        ? await api(`/admin/products/${product.id}`, { method: 'PUT', body })
-        : await api('/admin/products', { method: 'POST', body });
+      let d;
+      try {
+        d = await send();
+      } catch (err) {
+        if (err.details?.code !== 'DUPLICATE_BARCODE') throw err;
+        if (!window.confirm(`${err.message}.\n\nSave this product with the same barcode anyway?`)) return setError(err.message);
+        d = await send({ allowDuplicateBarcode: true });
+      }
       onSaved(d.product);
     } catch (err) {
       setError(err.message);
@@ -122,6 +171,7 @@ function ProductForm({ product, categories, branches, onClose, onSaved }) {
       <form id="pf" onSubmit={save} className="form-grid">
         {error && <div className="alert error span-2">{error}</div>}
         <Field label="Product name *" span><input value={f.name} onChange={set('name')} required /></Field>
+        <BarcodeField value={f.barcode} original={product?.barcode} exceptId={product?.id} onChange={(barcode) => setF((x) => ({ ...x, barcode }))} />
         <Field label="Category">
           <select value={f.categoryId} onChange={set('categoryId')}>
             <option value="">— None —</option>
@@ -231,7 +281,7 @@ export default function Products() {
         {isSuper && <button className="btn primary" onClick={() => setEditing('new')}>＋ Add product</button>}
       </PageHead>
       <div className="toolbar">
-        <input type="search" placeholder="Search products…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SearchBox value={search} onChange={setSearch} />
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">All categories</option>
           {(cats.data?.categories || []).map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}
@@ -250,6 +300,7 @@ export default function Products() {
               <div className="pc-body">
                 <strong>{p.name}</strong>
                 <small className="muted">{p.categoryName || 'Uncategorised'} · {p.unit}</small>
+                {p.barcode && <small className="muted barcode" title="Barcode">Barcode: <span className="mono">{p.barcode}</span></small>}
                 <div className="price-row">
                   <span className="price">{inr(p.price)}</span>
                   {p.mrp > p.price && <><s className="muted">{inr(p.mrp)}</s><span className="badge tone-green">{p.discountPercent}% off</span></>}

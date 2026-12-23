@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, STATUS } from '../api';
 
@@ -6,16 +6,21 @@ export function useApi(path, deps = []) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const seq = useRef(0);
   const load = useCallback(async () => {
+    // Typing (or a barcode scanner) can start many loads at once: only the newest answer counts.
+    const n = ++seq.current;
     if (!path) return;
     setLoading(true);
     try {
-      setData(await api(path));
+      const d = await api(path);
+      if (n !== seq.current) return;
+      setData(d);
       setError(null);
     } catch (e) {
-      setError(e.message);
+      if (n === seq.current) setError(e.message);
     } finally {
-      setLoading(false);
+      if (n === seq.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, ...deps]);

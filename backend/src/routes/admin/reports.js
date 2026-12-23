@@ -127,7 +127,7 @@ router.get('/reports/inventory', (req, res) => {
   const branchId = adminBranch(req);
   const products = q.all(
     // Movements for the last 30 days are summed once per branch and product.
-    `SELECT p.id, p.name, p.description, p.category_id, p.unit, p.max_per_order, p.image_url, p.emoji, p.is_featured, p.is_active,
+    `SELECT p.id, p.name, p.description, p.category_id, p.unit, p.max_per_order, p.image_url, p.emoji, p.is_featured, p.is_active, p.barcode,
             bp.branch_id, bp.price, bp.mrp, bp.stock, bp.low_stock_threshold, bp.is_available,
             b.name AS branch_name, c.name AS category_name,
        COALESCE(m.sold, 0) AS sold_30d, COALESCE(m.restocked, 0) AS restocked_30d

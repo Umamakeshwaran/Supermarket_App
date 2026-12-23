@@ -18,6 +18,7 @@ function product(p) {
     mrp: p.mrp,
     discountPercent: p.mrp && p.mrp > p.price ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0,
     unit: p.unit,
+    barcode: p.barcode, // selected by admin queries only; left out of customer responses
     stock: p.stock,
     lowStockThreshold: p.low_stock_threshold,
     maxPerOrder: p.max_per_order,

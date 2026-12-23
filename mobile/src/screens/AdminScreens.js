@@ -516,7 +516,7 @@ export function AdminStockScreen({ route }) {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Header title="Stock" updatedAt={h.updatedAt} />
       <View style={s.searchWrap}>
-        <TextInput value={search} onChangeText={setSearch} placeholder="Search products" placeholderTextColor={colors.muted}
+        <TextInput value={search} onChangeText={setSearch} placeholder="Search by name or barcode" placeholderTextColor={colors.muted}
           style={s.search} autoCorrect={false} returnKeyType="search" />
       </View>
       <View style={s.chips}>
@@ -547,6 +547,7 @@ export function AdminStockScreen({ route }) {
               <View style={{ flex: 1 }}>
                 <Text style={s.body} numberOfLines={2}>{p.name}{p.isActive ? '' : ' (hidden)'}</Text>
                 <Text style={s.muted}>{inr(p.price)}{p.unit ? ` · ${p.unit}` : ''}</Text>
+                {p.barcode ? <Text style={s.muted} numberOfLines={1}>Barcode: {p.barcode}</Text> : null}
                 {!ab.branchId && p.branchName ? <Text style={s.orderBranch} numberOfLines={1}>🏬 {p.branchName}</Text> : null}
               </View>
               <View style={{ alignItems: 'flex-end' }}>
@@ -603,6 +604,7 @@ function StockModal({ product, onClose, onSaved }) {
         <View style={s.sheet}>
           <Text style={s.sheetTitle} numberOfLines={2}>{product.name}</Text>
           {product.branchName ? <Text style={s.orderBranch}>🏬 Stock at {product.branchName}</Text> : null}
+          {product.barcode ? <Text style={s.muted} selectable>Barcode: {product.barcode}</Text> : null}
           <Text style={s.muted}>Now in stock: <Text style={s.strong}>{product.stock}</Text></Text>
           <View style={[s.chips, { paddingHorizontal: 0, marginTop: 14 }]}>
             {[['add', '➕ Add'], ['remove', '➖ Remove'], ['set', '✏️ Set to']].map(([k, label]) => (

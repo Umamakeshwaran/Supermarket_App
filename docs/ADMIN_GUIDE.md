@@ -33,6 +33,8 @@ At least one branch always stays open for orders. *Remove* deletes a branch with
 
 **Products**: the product form has a **Branch location, price and stock** table. Tick *Sold at* for each branch that sells it and enter that branch's price, MRP, stock and low-stock alert level. Use the branch filter at the top to see one branch's prices and stock.
 
+**Barcode** (Super Admin, in Add product and Edit): type it, use a USB/Bluetooth scanner in the field, or press **📷 Scan** to use the camera or a photo. Leading zeros are kept. If another product already has the barcode, a warning names it and saving asks you to confirm. The camera needs the `https://` address of the dashboard. Customers don't see barcodes.
+
 **Customers** choose their branch in the app: it is suggested from their location (or their delivery PIN code if location is off), and they can change it on the Home screen. Every order belongs to the branch it was placed at, and new-order alerts name the branch. Managers get alerts only for their branch.
 
 ## Invoices and branch reports
@@ -59,7 +61,7 @@ The Mohana Mart app has a separate admin login, so you can run the store from yo
 |---|---|
 | 📊 Dashboard | Today's sales and orders, new orders, orders to deliver, payment due, low/out of stock, customers. Tap a tile to jump to that list. Recent orders and items running low. |
 | 🧾 Orders | Filter: New, To deliver, Payment due, Delivered, Cancelled, All. Search by order no., name or mobile. Open an order to move it to Confirmed → Preparing → Out for delivery → Delivered, record payment (Cash or UPI), cancel it, call the customer or open the address in Maps. |
-| 📦 Stock | All / Low stock / Out of stock, search. One row per product per branch. Tap a row to add, remove or set that branch's stock. |
+| 📦 Stock | All / Low stock / Out of stock, search by name or barcode. One row per product per branch. Tap a row to add, remove or set that branch's stock. |
 | 🏬 Branch chips | Super Admin: tap *All* or a branch at the top of Dashboard, Orders and Stock. Managers always see their own branch. |
 | ⚙️ More | Open the full web dashboard (products, photos, offers, delivery slots, reports, settings), change password, log out. |
 
@@ -103,6 +105,7 @@ Need to change the time? **Reschedule delivery** in the order. Can't fulfil it? 
 - Stock decreases automatically when an order is placed and increases if it is cancelled.
 - *Inventory → Low stock / Out of stock* tabs; **+10** for quick restock; **Adjust…** to add a supplier delivery, remove damaged items, or set an exact count after a stock-take.
 - Low-stock and out-of-stock alerts appear in the 🔔 panel.
+- **Barcodes**: the Barcode column shows each product's code. Search by name or barcode, or press **📷 Scan** next to the search box.
 - *Stock movement log* shows every change with reason and reference.
 
 ## Payments to reconcile

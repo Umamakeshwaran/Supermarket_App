@@ -237,6 +237,7 @@ addColumn('stock_movements', 'branch_id', 'INTEGER REFERENCES branches(id) ON DE
 addColumn('admin_notifications', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASCADE');
 addColumn('offers', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASCADE'); // NULL = all branches
 addColumn('offers', 'notified_at', 'TEXT'); // last time customers were told about this offer
+addColumn('products', 'barcode', 'TEXT'); // text, so leading zeros are kept
 addColumn('users', 'offer_alerts', 'INTEGER NOT NULL DEFAULT 1'); // 0 = the customer switched offer alerts off
 
 // First start with branches: create three starter branches, give every existing product to all of them
@@ -298,6 +299,7 @@ CREATE INDEX IF NOT EXISTS idx_products_active_category ON products(is_active, c
 CREATE INDEX IF NOT EXISTS idx_products_active_featured ON products(is_active, is_featured, name);
 CREATE INDEX IF NOT EXISTS idx_products_active_price ON products(is_active, price);
 CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
+CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
 CREATE INDEX IF NOT EXISTS idx_products_stock ON products(stock);
 -- Customers list sort; categories and offers ordering
 CREATE INDEX IF NOT EXISTS idx_users_created ON users(created_at);

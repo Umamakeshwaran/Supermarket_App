@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, inr, dt, optimistic, withStock } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Thumb, StockBadge, Empty } from '../components/ui';
+import { SearchBox } from '../components/barcode';
 import { useApp } from '../App';
 
 const REASON = { ORDER: 'Order', CANCEL: 'Order cancelled', RESTOCK: 'Restock', ADJUST: 'Adjustment', INITIAL: 'Opening stock' };
@@ -62,18 +63,19 @@ export default function Inventory() {
         ))}
       </div>
       <div className="toolbar">
-        <input type="search" placeholder="Search products…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SearchBox value={search} onChange={setSearch} />
       </div>
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? <Loader /> : data && data.items.length === 0 ? <Empty icon="📦" title="Nothing here" >No products match this filter.</Empty> : data && (
         <div className="card">
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Product</th>{showBranch && <th>Branch</th>}<th>Category</th><th>Price</th><th>Stock</th><th>Alert at</th><th>Status</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Product</th><th>Barcode</th>{showBranch && <th>Branch</th>}<th>Category</th><th>Price</th><th>Stock</th><th>Alert at</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>
                 {data.items.map((p) => (
                   <tr key={`${p.branchId}-${p.id}`}>
                     <td><div className="row"><Thumb imageUrl={p.imageUrl} emoji={p.emoji} size={34} /><span>{p.name}<br /><small className="muted">{p.unit}</small></span></div></td>
+                    <td className="mono small">{p.barcode || <span className="muted">—</span>}</td>
                     {showBranch && <td><span className="branch-tag">{p.branchName}</span></td>}
                     <td>{p.categoryName}</td>
                     <td>{inr(p.price)}</td>

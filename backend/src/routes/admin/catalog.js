@@ -95,6 +95,39 @@ const branchLine = z.object({
   lowStockThreshold: z.coerce.number().int().min(0).default(10),
 }).refine((b) => !b.mrp || b.mrp >= b.price, { message: 'Branch MRP must be at least the branch price', path: ['mrp'] });
 
+// Barcodes are text, never numbers, so leading zeros survive. Spaces (as printed under the bars) are dropped.
+const cleanBarcode = (v) => String(v ?? '').replace(/\s+/g, '');
+const barcodeField = z.string({ error: 'Send the barcode as text' }).transform(cleanBarcode)
+  .refine((v) => v.length <= 64, 'Barcode is too long (64 characters at most)')
+  .refine((v) => /^[\x21-\x7e]*$/.test(v), 'Barcode can only have letters, numbers and symbols')
+  .transform((v) => v || null);
+
+/** A 12-digit UPC and the same code read as a 13-digit EAN (with a 0 in front) are one barcode. */
+function barcodeForms(code) {
+  if (/^\d{12}$/.test(code)) return [code, `0${code}`];
+  if (/^0\d{12}$/.test(code)) return [code, code.slice(1)];
+  return [code, code];
+}
+
+/** Other products (hidden ones too) that already use this barcode. */
+function barcodeOwners(barcode, exceptId = 0) {
+  if (!barcode) return [];
+  return q.all('SELECT id, name, unit, is_active FROM products WHERE barcode IN (?, ?) AND id != ? ORDER BY name LIMIT 5', ...barcodeForms(barcode), exceptId)
+    .map((r) => ({ id: r.id, name: r.name, unit: r.unit, isActive: !!r.is_active }));
+}
+
+/** Refuse a barcode another product has, unless the admin saw the warning and chose to save anyway. */
+function checkBarcode(b, exceptId) {
+  if (b.allowDuplicateBarcode) return;
+  const duplicates = barcodeOwners(b.barcode, exceptId);
+  if (duplicates.length) {
+    throw new HttpError(409, `Barcode ${b.barcode} is already used by ${duplicates.map((d) => `"${d.name}"`).join(', ')}`, { code: 'DUPLICATE_BARCODE', duplicates });
+  }
+}
+
+/** Search terms for barcode columns: [as typed, as the other UPC/EAN form], ready for LIKE. */
+const barcodeLike = (search) => barcodeForms(cleanBarcode(search)).map((c) => `%${c}%`);
+
 const productSchema = z.object({
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(1000).optional().nullable(),
@@ -108,13 +141,15 @@ const productSchema = z.object({
   maxPerOrder: z.coerce.number().int().min(1).max(100).default(10),
   imageUrl: z.string().max(500).optional().nullable(),
   emoji: z.string().max(8).optional().nullable(),
+  barcode: barcodeField.nullable().optional(),
+  allowDuplicateBarcode: bool.default(false),
   isFeatured: bool.default(false),
   isActive: bool.default(true),
   branches: z.array(branchLine).optional(),
 }).refine((b) => !b.mrp || b.mrp >= b.price, { message: 'MRP must be greater than or equal to the selling price', path: ['mrp'] });
 
 const productSelect = `SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id`;
-const BP_COLS = `p.id, p.name, p.description, p.category_id, p.unit, p.max_per_order, p.image_url, p.emoji, p.is_featured,
+const BP_COLS = `p.id, p.name, p.description, p.category_id, p.unit, p.max_per_order, p.image_url, p.emoji, p.is_featured, p.barcode,
   p.is_active, p.created_at, p.updated_at, bp.branch_id, bp.price, bp.mrp, bp.stock, bp.low_stock_threshold, bp.is_available,
   c.name AS category_name, b.name AS branch_name`;
 
@@ -177,8 +212,8 @@ router.get('/products', (req, res) => {
   const where = ['1=1'];
   const params = [];
   if (search) {
-    where.push('(p.name LIKE ? OR p.description LIKE ?)');
-    params.push(`%${search}%`, `%${search}%`);
+    where.push('(p.name LIKE ? OR p.description LIKE ? OR p.barcode LIKE ? OR p.barcode LIKE ?)');
+    params.push(`%${search}%`, `%${search}%`, ...barcodeLike(search));
   }
   if (category) {
     where.push('p.category_id = ?');
@@ -201,6 +236,11 @@ router.get('/products', (req, res) => {
   const rows = q.all(`${productSelect} WHERE ${where.join(' AND ')} ORDER BY p.name`, ...params);
   const lines = branchLines(rows.map((r) => r.id));
   res.json({ branchId, products: rows.map((r) => productOut(r, lines.get(r.id), branchId)) });
+});
+
+// Which other products have this barcode (?except= the product being edited). Used for the warning in the form.
+router.get('/products/barcode-check', (req, res) => {
+  res.json({ duplicates: barcodeOwners(cleanBarcode(req.query.barcode), Number(req.query.except) || 0) });
 });
 
 router.get('/products/:id', (req, res) => {
@@ -251,12 +291,13 @@ function saveBranchLines(productId, b, isNew) {
 
 router.post('/products', requireSuper, (req, res) => {
   const b = parse(productSchema, req.body);
+  checkBarcode(b);
   const id = tx(() => {
     const info = q.run(
       `INSERT INTO products (name, description, category_id, price, mrp, unit, stock, low_stock_threshold, max_per_order,
-         image_url, emoji, is_featured, is_active) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+         image_url, emoji, is_featured, is_active, barcode) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       b.name, b.description, b.categoryId, b.price, b.mrp, b.unit, b.lowStockThreshold, b.maxPerOrder,
-      b.imageUrl, b.emoji, b.isFeatured, b.isActive
+      b.imageUrl, b.emoji, b.isFeatured, b.isActive, b.barcode
     );
     const newId = Number(info.lastInsertRowid);
     saveBranchLines(newId, b, true);
@@ -270,13 +311,15 @@ router.put('/products/:id', requireSuper, (req, res) => {
   const id = Number(req.params.id);
   const existing = q.get('SELECT * FROM products WHERE id = ?', id);
   if (!existing) throw new HttpError(404, 'Product not found');
+  if (b.barcode === undefined) b.barcode = existing.barcode; // older clients don't send it: keep it
+  if (b.barcode !== existing.barcode) checkBarcode(b, id);
   const alerts = tx(() => {
     q.run(
       `UPDATE products SET name = ?, description = ?, category_id = ?, price = ?, mrp = ?, unit = ?, low_stock_threshold = ?,
-         max_per_order = ?, image_url = ?, emoji = ?, is_featured = ?, is_active = ?,
+         max_per_order = ?, image_url = ?, emoji = ?, is_featured = ?, is_active = ?, barcode = ?,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
       b.name, b.description, b.categoryId, b.price, b.mrp, b.unit, b.lowStockThreshold, b.maxPerOrder,
-      b.imageUrl, b.emoji, b.isFeatured, b.isActive, id
+      b.imageUrl, b.emoji, b.isFeatured, b.isActive, b.barcode, id
     );
     // Older clients send no branch list: leave the branches as they are.
     return b.branches ? saveBranchLines(id, b, false) : [];
@@ -334,8 +377,8 @@ router.get('/inventory', (req, res) => {
     params.push(branchId);
   }
   if (search) {
-    where.push('p.name LIKE ?');
-    params.push(`%${search}%`);
+    where.push('(p.name LIKE ? OR p.barcode LIKE ? OR p.barcode LIKE ?)');
+    params.push(`%${search}%`, ...barcodeLike(search));
   }
   if (category) {
     where.push('p.category_id = ?');

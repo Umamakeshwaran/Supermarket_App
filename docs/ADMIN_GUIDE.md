@@ -29,7 +29,7 @@ Mohana Mart runs three branches (Anna Nagar, Velachery, Guduvanchery to start wi
 
 At least one branch always stays open for orders. *Remove* deletes a branch with no orders. A branch with orders is made Inactive instead.
 
-**Staff page** (Super Admin): create logins for branch managers (role *Branch manager* + their branch) or other Super Admins. At least one Super Admin always stays.
+**Staff page** (Super Admin): create logins for branch managers (role *Branch manager* + their branch), delivery partners (role *Delivery partner* + their branch and mobile number) or other Super Admins. At least one Super Admin always stays.
 
 **Products**: the product form has a **Branch location, price and stock** table. Tick *Sold at* for each branch that sells it and enter that branch's price, MRP, stock and low-stock alert level. Use the branch filter at the top to see one branch's prices and stock.
 
@@ -100,6 +100,20 @@ Need to change the time? **Reschedule delivery** in the order. Can't fulfil it? 
 ## Delivery board
 
 *Delivery* lists active orders for a day, grouped into Immediate and each slot, with one-tap **Mark next status** buttons and click-to-call. Tick *All upcoming* to see future days. The availability strip shows how many bookings remain in each slot.
+
+## Live delivery tracking
+
+1. **Add delivery partners once**: *Staff → + Add login*, role **Delivery partner**, their branch, mobile number, email and a password. They log in on the Mohana Mart app under *Store staff or delivery partner? Log in here*. Customers can call the mobile number while their order is on the way; leave it empty to hide it.
+2. **Assign**: open an order (dashboard or app) or use the *Delivery* board and pick the partner. Super Admins can do this for every branch, managers for their own. The partner gets a notification.
+3. **On the way**: the partner opens the order in the app and taps **Start delivery**, or you mark it *Out for Delivery*. The customer sees **Track Delivery** with the live map, arrival time, distance and the partner's name.
+4. **Follow it**: *Live Deliveries* shows every order that is out on a map, with its branch, order ID, status, partner and arrival time. You can call the customer, change the partner, or mark it delivered or cancelled there.
+5. **Finish**: the partner taps **Mark delivered** and chooses cash or UPI. Location sharing stops by itself after their last order.
+
+Good to know:
+- The partner must allow location and keep the app installed and logged in. If the phone has no signal, everyone sees *Location not available* with the time of the last update.
+- Distance and arrival time need the customer's door on the map. Customers mark it once from Track Delivery, their order or their profile. Without it the map still shows the partner, and the partner can tap *Tell the customer I'm nearby*.
+- The arrival time is an estimate from distance, not from traffic.
+- Orders without a partner work as before, without a map.
 
 ## Inventory
 

@@ -381,6 +381,84 @@ const ok = (msg) => console.log('  ✔', msg);
     ok('inventory sync: CSV keeps leading zeros, older uploads refused, wrong files and managers refused, orders above stock refused');
   }
 
+  // Live delivery tracking: assign, start, follow, nearby, deliver, stop sharing.
+  {
+    const code = async (fn) => { try { await fn(); return 200; } catch (e) { return Number((/-> (\d{3})/.exec(e.message) || [])[1]); } };
+    const place = async () => (await call('POST', '/orders', { items: [{ productId: pid, quantity: 1 }], deliveryType: 'REGULAR', deliveryDate: bDay.date, slotId: bSlot.id, paymentPreference: 'UPI' }, t, hB)).order;
+    const door = { lat: 12.9, lng: 80.2 };
+    await call('PUT', '/auth/me/pin', { pin: door }, t);
+    const o1 = await place();
+    const o2 = await place();
+    if (o1.pin?.lat !== door.lat) throw new Error('door not saved on the order');
+    const mail = `smoke-dp-${Date.now()}@test.local`;
+    const mkStaff = (over) => call('POST', '/admin/staff', { name: 'Smoke Rider', email: mail, role: 'DELIVERY_PARTNER', branchId: B, phone: '98765 43210'.replace(' ', ''), password: 'Rider@1234', ...over }, a);
+    if ((await code(() => mkStaff({ branchId: null }))) !== 400) throw new Error('partner without a branch accepted');
+    const rider = (await mkStaff()).staff;
+    const other = (await mkStaff({ email: 'x' + mail, branchId: A })).staff;
+    const d = (await call('POST', '/admin/login', { email: mail, password: 'Rider@1234' })).token;
+    // A partner's login opens nothing but their own deliveries.
+    for (const [mth, path, body] of [['GET', '/admin/dashboard'], ['GET', '/admin/orders'], ['GET', `/admin/orders/${o1.id}`], ['GET', '/admin/staff'], ['GET', '/admin/customers'], ['GET', '/admin/settings'],
+      ['GET', '/admin/notifications'], ['GET', '/admin/reports/sales'], ['GET', '/admin/delivery/live'], ['GET', '/admin/branches'], ['GET', '/admin/inventory/sync'], ['PUT', '/admin/settings', {}],
+      ['PATCH', `/admin/orders/${o1.id}/status`, { status: 'CANCELLED' }], ['PATCH', `/admin/orders/${o1.id}/partner`, { partnerId: rider.id }]]) {
+      if ((await code(() => call(mth, path, body, d))) !== 403) throw new Error(`delivery partner could use ${mth} ${path}`);
+    }
+    if ((await code(() => call('GET', '/admin/my-deliveries', null, m))) !== 403) throw new Error('manager has a delivery list');
+    const list = () => call('GET', '/admin/my-deliveries', null, d);
+    if ((await list()).deliveries.length) throw new Error('partner sees orders not given to them');
+    if ((await code(() => call('POST', `/admin/my-deliveries/${o1.id}/start`, {}, d))) !== 404) throw new Error('partner started an order not given to them');
+    const give = (id, partnerId, who = m) => call('PATCH', `/admin/orders/${id}/partner`, { partnerId }, who);
+    if ((await code(() => give(o1.id, other.id))) !== 400) throw new Error('partner of another branch assigned');
+    if ((await code(() => give(o1.id, staff.id))) !== 400) throw new Error('a manager was assigned as partner');
+    const partners = (await call('GET', '/admin/delivery/partners', null, m)).partners;
+    if (!partners.some((p) => p.id === rider.id) || partners.some((p) => p.id === other.id)) throw new Error('partner list wrong');
+    if ((await give(o1.id, rider.id)).order.partnerName !== 'Smoke Rider') throw new Error('manager could not assign');
+    await give(o2.id, rider.id, a);
+    ok('delivery partner: assigned by manager and Super Admin, own branch only, no other admin access');
+
+    const track = async (id = o1.id) => (await call('GET', `/orders/${id}/tracking`, null, t)).tracking;
+    const at = (lat, lng, accuracy = 10) => call('POST', '/admin/my-deliveries/location', { lat, lng, accuracy }, d);
+    if ((await code(() => call('POST', `/admin/my-deliveries/${o1.id}/start`, {}, d))) !== 409) throw new Error('unconfirmed order started');
+    if ((await at(12.95, 80.2)).active !== 0 || (await track()).location) throw new Error('position kept without an active delivery');
+    for (const id of [o1.id, o2.id]) await call('PATCH', `/admin/orders/${id}/status`, { status: 'PREPARING' }, m);
+    await call('POST', `/admin/my-deliveries/${o1.id}/start`, {}, d);
+    let k = await track();
+    if (!k.active || k.location || k.etaMinutes !== null || k.partner.name !== 'Smoke Rider' || k.partner.phone !== '9876543210') throw new Error('tracking before the first position wrong: ' + JSON.stringify(k));
+    if ((await at(12.95, 80.2)).active !== 1) throw new Error('sharing not active');
+    k = await track();
+    if (!k.live || k.location.lat !== 12.95 || Math.abs(k.distanceKm - 7.2) > 0.2 || k.etaMinutes < 20 || k.etaMinutes > 28 || k.nearby) throw new Error('distance or arrival time wrong: ' + JSON.stringify(k));
+    if ((await track(o2.id)).location) throw new Error('position shown for an order that has not left yet');
+    if (!(await at(13.5, 80.2, 2000)).ignored || (await track()).location.lat !== 12.95) throw new Error('rough position not ignored');
+    const other2 = await call('POST', '/auth/register', { name: 'Smoke Stranger', mobile: '8' + mobile.slice(1), password: 'secret123', address: { line1: '9 Test Street', city: 'Chennai', state: 'Tamil Nadu', pincode: '600001' } });
+    if ((await code(() => call('GET', `/orders/${o1.id}/tracking`, null, other2.token))) !== 404) throw new Error('another customer could follow the delivery');
+    if ((await code(() => call('PUT', `/orders/${o1.id}/pin`, door, other2.token))) !== 404) throw new Error('another customer could move the door');
+    await call('DELETE', '/auth/me', { password: 'secret123' }, other2.token);
+    const live = (await call('GET', '/admin/delivery/live', null, m)).deliveries.find((x) => x.orderId === o1.id);
+    if (!live || live.etaMinutes !== k.etaMinutes || live.branch.id !== B || !live.contactName) throw new Error('live deliveries wrong');
+    if ((await call('GET', `/admin/delivery/live?branch=${A}`, null, a)).deliveries.some((x) => x.orderId === o1.id)) throw new Error('live deliveries of another branch');
+    await at(12.902, 80.2);
+    k = await track();
+    if (!k.nearby || k.etaMinutes > 4) throw new Error('nearby wrong: ' + JSON.stringify(k));
+    if ((await call('POST', `/admin/my-deliveries/${o1.id}/nearby`, {}, d)).sent) throw new Error('nearby told twice');
+    ok('live tracking: position, distance and arrival time only while out for delivery, only for the customer and the branch; nearby told once');
+
+    await call('POST', `/admin/my-deliveries/${o2.id}/start`, {}, d);
+    if ((await code(() => call('DELETE', `/admin/staff/${rider.id}`, null, a))) !== 409) throw new Error('partner deleted with open deliveries');
+    const fin = (await call('POST', `/admin/my-deliveries/${o1.id}/delivered`, { paymentMethod: 'UPI' }, d)).order;
+    if (fin.status !== 'DELIVERED' || fin.paymentStatus !== 'PAID' || fin.paymentMethod !== 'UPI') throw new Error('delivery not completed with payment');
+    k = await track();
+    if (k.active || k.location || k.partner.phone || k.status !== 'DELIVERED') throw new Error('still shared after delivery');
+    if ((await track(o2.id)).location?.lat !== 12.902) throw new Error('second delivery lost the position');
+    await call('PATCH', `/admin/orders/${o2.id}/status`, { status: 'DELIVERED' }, m);
+    if ((await at(12.9, 80.2)).active !== 0) throw new Error('app not told to stop sharing');
+    const mineNow = await list();
+    if (mineNow.deliveries.length || mineNow.delivered.length !== 2 || mineNow.delivered.some((x) => x.contactName)) throw new Error('finished deliveries wrong');
+    for (const id of [rider.id, other.id]) await call('DELETE', `/admin/staff/${id}`, null, a);
+    if ((await call('GET', `/orders/${o1.id}`, null, t)).order.partnerName !== 'Smoke Rider') throw new Error('partner name lost from history');
+    await call('PUT', '/auth/me', { address: { line1: '77 Moved Street', city: 'Chennai', state: 'Tamil Nadu', pincode: '600002' } }, t);
+    if ((await call('GET', '/auth/me', null, t)).user.pin) throw new Error('old door kept for a new address');
+    ok('delivered: payment recorded, sharing stopped, open deliveries protect the partner login');
+  }
+
   await call('DELETE', `/admin/staff/${staff.id}`, null, a);
   await call('DELETE', `/admin/products/${only.id}`, null, a);
   await call('POST', `/orders/${bOrder.id}/cancel`, { reason: 'smoke' }, t);

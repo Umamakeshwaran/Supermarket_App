@@ -59,7 +59,7 @@ function notifyAdmins({ type, title, body, orderId = null, productId = null, bra
   if (io) io.to(adminRooms(branchId)).emit('notification', { ...notification, payload });
   const tokens = q.all(
     `SELECT push_token FROM admins WHERE push_token IS NOT NULL
-        AND (role != 'BRANCH_MANAGER' OR (? IS NOT NULL AND branch_id = ?))`,
+        AND (role = 'SUPER_ADMIN' OR (role = 'BRANCH_MANAGER' AND ? IS NOT NULL AND branch_id = ?))`,
     branchId, branchId
   ).map((r) => r.push_token);
   sendPush(tokens, title, body, { admin: true, type, orderId, productId, branchId });
@@ -93,6 +93,22 @@ function emitUser(userId, event, data) {
   if (io) io.to(`user:${userId}`).emit(event, data);
 }
 
+/** Emit to one staff member's open app (delivery partners). */
+function emitStaff(adminId, event, data) {
+  if (io) io.to(`staff:${adminId}`).emit(event, data);
+}
+
+/** Close a staff member's live connections: their login was deleted or changed, so they join again with the new rights. */
+function dropStaff(adminId) {
+  if (io) io.in(`staff:${adminId}`).disconnectSockets(true);
+}
+
+/** Send a push notification to a staff member's phone. Never throws. */
+async function pushToStaff(adminId, title, body, data = {}) {
+  const a = q.get('SELECT push_token FROM admins WHERE id = ?', adminId);
+  if (a) await sendPush([a.push_token], title, body, { admin: true, ...data });
+}
+
 /** Send a push notification to a customer's device via Expo. Never throws. */
 async function pushToUser(userId, title, body, data = {}) {
   const user = q.get('SELECT push_token FROM users WHERE id = ?', userId);
@@ -120,4 +136,4 @@ function announceOffer(offer) {
   return { customers: people.length, phones: new Set(tokens).size };
 }
 
-module.exports = { stockVersion, stockChanged, announceOffer, setIO, notifyAdmins, emitAdmins, emitUser, pushToUser };
+module.exports = { stockVersion, stockChanged, announceOffer, setIO, notifyAdmins, emitAdmins, emitUser, emitStaff, dropStaff, pushToUser, pushToStaff };

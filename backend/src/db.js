@@ -247,7 +247,7 @@ function addColumn(table, column, definition) {
 }
 addColumn('admins', 'push_token', 'TEXT');
 // Multi-branch: staff roles, the customer's chosen branch and location, and the branch of every record.
-addColumn('admins', 'role', "TEXT NOT NULL DEFAULT 'SUPER_ADMIN'"); // SUPER_ADMIN | BRANCH_MANAGER
+addColumn('admins', 'role', "TEXT NOT NULL DEFAULT 'SUPER_ADMIN'"); // SUPER_ADMIN | BRANCH_MANAGER | DELIVERY_PARTNER
 addColumn('admins', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE SET NULL');
 addColumn('users', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE SET NULL');
 addColumn('users', 'lat', 'REAL');
@@ -259,6 +259,20 @@ addColumn('offers', 'branch_id', 'INTEGER REFERENCES branches(id) ON DELETE CASC
 addColumn('offers', 'notified_at', 'TEXT'); // last time customers were told about this offer
 addColumn('products', 'barcode', 'TEXT'); // text, so leading zeros are kept
 addColumn('users', 'offer_alerts', 'INTEGER NOT NULL DEFAULT 1'); // 0 = the customer switched offer alerts off
+
+// Live delivery tracking: delivery partners (role DELIVERY_PARTNER) with their latest position, the partner on each
+// order, and the exact spot to deliver to. A position is kept only while something is out for delivery.
+addColumn('admins', 'phone', 'TEXT');
+addColumn('admins', 'lat', 'REAL');
+addColumn('admins', 'lng', 'REAL');
+addColumn('admins', 'located_at', 'TEXT');
+addColumn('users', 'pin_lat', 'REAL'); // the customer's door, set by them on a map
+addColumn('users', 'pin_lng', 'REAL');
+addColumn('orders', 'partner_id', 'INTEGER REFERENCES admins(id) ON DELETE SET NULL');
+addColumn('orders', 'partner_name', 'TEXT'); // kept when the login is deleted
+addColumn('orders', 'dest_lat', 'REAL');
+addColumn('orders', 'dest_lng', 'REAL');
+addColumn('orders', 'nearby_notified_at', 'TEXT');
 
 // First start with branches: create three starter branches, give every existing product to all of them
 // at today's price and stock, and put existing orders, stock history and alerts under the first branch.
@@ -309,6 +323,7 @@ DROP INDEX IF EXISTS idx_order_items_order;    -- replaced by idx_order_items_or
 DROP INDEX IF EXISTS idx_orders_created;       -- replaced by idx_orders_created_report (covers the sales reports)
 -- Orders: delivery board, slot capacity, payment filters
 CREATE INDEX IF NOT EXISTS idx_orders_delivery_date ON orders(delivery_date, status);
+CREATE INDEX IF NOT EXISTS idx_orders_partner ON orders(partner_id, status);
 CREATE INDEX IF NOT EXISTS idx_orders_payment ON orders(payment_status, status);
 -- Order detail timeline (was a full table scan)
 CREATE INDEX IF NOT EXISTS idx_order_history_order ON order_status_history(order_id);

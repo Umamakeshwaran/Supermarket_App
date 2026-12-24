@@ -184,6 +184,7 @@ function CheckoutSheet({ visible, onClose, navigation }) {
               <Text style={s.boxText}>{[a.line1, a.line2, a.landmark && `Near ${a.landmark}`].filter(Boolean).join(', ')}</Text>
               <Text style={s.boxText}>{a.city}, {a.state} – {a.pincode}</Text>
               <Text style={s.link} onPress={() => { onClose(); navigation.navigate('EditProfile'); }}>Change address</Text>
+              <Text style={s.link} onPress={() => { onClose(); navigation.navigate('PinPicker'); }}>📍 {user.pin ? 'Door marked on the map · change' : 'Mark your door on the map (for live tracking)'}</Text>
             </View>
 
             <Text style={s.group}>3 · Order summary</Text>

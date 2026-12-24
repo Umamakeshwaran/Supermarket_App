@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Alert, Animated, FlatList, Linking, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { api } from '../api';
+import useLive from '../useLive';
 import { useCart } from '../context/CartContext';
 import { useStock } from '../context/StockContext';
 import { Button, Empty, ErrorNote, FadeIn, Loading, ProductImage, StatusPill, Tap } from '../components/ui';
@@ -58,6 +59,10 @@ export function OrdersScreen({ navigation }) {
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  const focused = useIsFocused();
+  const waiting = (orders || []).some((o) => !['DELIVERED', 'CANCELLED'].includes(o.status));
+  useLive(focused && waiting, { 'order:updated': load }, load, 30000);
+
   const active = (orders || []).filter((o) => !['DELIVERED', 'CANCELLED'].includes(o.status));
   const past = (orders || []).filter((o) => ['DELIVERED', 'CANCELLED'].includes(o.status));
   const data = [
@@ -94,6 +99,7 @@ export function OrdersScreen({ navigation }) {
                   <Text style={s.cardMeta}>{deliveryText(o)}</Text>
                   <Text style={s.cardTotal}>{inr(o.total)}</Text>
                 </View>
+                {o.status === 'OUT_FOR_DELIVERY' ? <Button title="Track Delivery" icon="🛵" onPress={() => navigation.navigate('TrackDelivery', { id: o.id })} /> : null}
               </Tap>
             )
           }
@@ -122,17 +128,11 @@ export function OrderDetailScreen({ navigation, route }) {
     }
   }, [id]);
 
-  useEffect(() => {
-    load();
-    api('/store').then(setStore).catch(() => {});
-  }, [load]);
+  useEffect(() => { api('/store').then(setStore).catch(() => {}); }, []);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  // Light polling while the order is in progress (push notifications also arrive).
-  useEffect(() => {
-    if (!order || ['DELIVERED', 'CANCELLED'].includes(order.status)) return;
-    const t = setInterval(load, 20000);
-    return () => clearInterval(t);
-  }, [order?.status, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Status changes appear at once while the order is in progress.
+  useLive(!!order && !['DELIVERED', 'CANCELLED'].includes(order.status), { 'order:updated': ({ order: o }) => { if (o?.id === id) load(); } }, load, 20000);
 
   if (!order) return error ? <ErrorNote message={error} onRetry={load} /> : <Loading />;
 
@@ -187,6 +187,12 @@ export function OrderDetailScreen({ navigation, route }) {
           <StatusPill status={order.status} />
         </View>
         <Text style={s.cardMeta}>Placed {dateTime(order.createdAt)}</Text>
+        {order.status === 'OUT_FOR_DELIVERY' ? (
+          <>
+            <Button title="Track Delivery" icon="🛵" onPress={() => navigation.navigate('TrackDelivery', { id })} style={{ marginTop: 10 }} />
+            {order.partnerName ? <Text style={[s.cardMeta, { marginTop: 6 }]}>{order.partnerName} is bringing your order</Text> : null}
+          </>
+        ) : null}
         {order.branch && <Text style={[s.cardMeta, { marginTop: 4 }]}>🏬 {order.branch.name} · {order.branch.area || order.branch.city}{order.branch.phone ? ` · 📞 ${order.branch.phone}` : ''}</Text>}
         <View style={{ flexDirection: 'row', gap: 18, marginTop: 6 }}>
           <Text style={s.inlineLink} onPress={() => navigation.navigate('Invoice', { order })}>🧾 View invoice</Text>
@@ -209,7 +215,7 @@ export function OrderDetailScreen({ navigation, route }) {
                     {i < STATUS_FLOW.length - 1 && <View style={[s.line, i < stepIndex && { backgroundColor: colors.primary }]} />}
                   </View>
                   <View style={{ flex: 1, paddingBottom: 14 }}>
-                    <Text style={[s.stepLabel, !done && { color: colors.muted }]}>{STATUS[st].icon} {STATUS[st].label}</Text>
+                    <Text style={[s.stepLabel, !done && { color: colors.muted }]}>{STATUS[st].icon} {STATUS[st].step}</Text>
                     {time && <Text style={s.muted}>{dateTime(time)}</Text>}
                   </View>
                 </View>
@@ -263,6 +269,11 @@ export function OrderDetailScreen({ navigation, route }) {
         <Text style={s.body}>{order.contactName} · {order.contactMobile}</Text>
         <Text style={s.muted}>{[a.line1, a.line2, a.landmark && `Near ${a.landmark}`].filter(Boolean).join(', ')}</Text>
         <Text style={s.muted}>{a.city}, {a.state} – {a.pincode}</Text>
+        {!['DELIVERED', 'CANCELLED'].includes(order.status) ? (
+          <Tap onPress={() => navigation.navigate('PinPicker', { orderId: id })} style={{ minHeight: 44, justifyContent: 'center' }} accessibilityLabel="Mark your door on the map">
+            <Text style={s.inlineLink}>📍 {order.pin ? 'Door marked on the map · change' : 'Mark your door on the map for live arrival times'}</Text>
+          </Tap>
+        ) : null}
       </View>
 
       {['PENDING', 'CONFIRMED'].includes(order.status) && <Button title="Cancel order" variant="outline" onPress={cancel} loading={busy} />}

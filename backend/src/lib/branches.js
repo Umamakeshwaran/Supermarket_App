@@ -55,14 +55,15 @@ function coordsFromMapsUrl(url) {
 const pincodeList = (b) => (b.delivery_pincodes || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 /** Straight-line distance in km between two points. */
-function distanceKm(lat1, lng1, lat2, lng2) {
+function distanceKm(lat1, lng1, lat2, lng2, digits = 1) {
   if ([lat1, lng1, lat2, lng2].some((v) => v === null || v === undefined || Number.isNaN(Number(v)))) return null;
   const R = 6371;
   const rad = (d) => (Number(d) * Math.PI) / 180;
   const dLat = rad(lat2 - lat1);
   const dLng = rad(lng2 - lng1);
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+  const f = 10 ** digits;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * f) / f;
 }
 
 function isOpenNow(b, now = new Date()) {
@@ -168,7 +169,8 @@ function requestBranch(req, { userBranchId } = {}) {
 }
 
 // ---------- Admin scope ----------
-const isSuper = (admin) => admin.role !== 'BRANCH_MANAGER';
+// Only this role sees every branch; any other role is limited, so a new role never gets more than it should.
+const isSuper = (admin) => admin.role === 'SUPER_ADMIN';
 
 /** Branch filter for an admin request: a manager is always limited to their branch; a super admin may pass ?branch=. */
 function adminBranch(req) {

@@ -3,9 +3,10 @@ import { api, dt } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, Empty } from '../components/ui';
 import { useApp } from '../App';
 
-const EMPTY = { name: '', email: '', role: 'BRANCH_MANAGER', branchId: '', password: '' };
+const EMPTY = { name: '', email: '', role: 'BRANCH_MANAGER', branchId: '', phone: '', password: '' };
+const ROLES = { SUPER_ADMIN: ['Super Admin', 'tone-violet'], BRANCH_MANAGER: ['Branch manager', 'tone-blue'], DELIVERY_PARTNER: ['Delivery partner', 'tone-teal'] };
 
-// Super Admin only: logins for branch managers (and other Super Admins).
+// Super Admin only: logins for branch managers, delivery partners and other Super Admins.
 export default function Staff() {
   const { data, error, loading, reload } = useApi('/admin/staff');
   const { branches, admin, toast } = useApp();
@@ -42,7 +43,7 @@ export default function Staff() {
 
   return (
     <>
-      <PageHead title="Staff" subtitle="Branch managers see and manage only their own branch">
+      <PageHead title="Staff" subtitle="Branch managers manage only their own branch; delivery partners see only their own deliveries, in the app">
         <button className="btn primary" onClick={() => setEdit(EMPTY)}>＋ Add login</button>
       </PageHead>
       <ErrorBox error={error} onRetry={reload} />
@@ -56,12 +57,12 @@ export default function Staff() {
                   <tr key={s.id}>
                     <td><strong>{s.name}</strong>{s.id === admin.id && <small className="muted"> (you)</small>}</td>
                     <td>{s.email}</td>
-                    <td>{s.role === 'BRANCH_MANAGER' ? <span className="badge tone-blue">Branch manager</span> : <span className="badge tone-violet">Super Admin</span>}</td>
+                    <td><span className={`badge ${ROLES[s.role][1]}`}>{ROLES[s.role][0]}</span>{s.phone && <><br /><small className="muted">📞 {s.phone}</small></>}</td>
                     <td>{s.branchName ? <span className="branch-tag">🏬 {s.branchName}</span> : <span className="muted">All branches</span>}</td>
                     <td className="muted">{dt(s.createdAt)}</td>
                     <td>
                       <div className="row">
-                        <button className="btn ghost sm" onClick={() => setEdit({ ...s, branchId: s.branchId || '', password: '' })}>Edit</button>
+                        <button className="btn ghost sm" onClick={() => setEdit({ ...s, branchId: s.branchId || '', phone: s.phone || '', password: '' })}>Edit</button>
                         {s.id !== admin.id && <button className="btn ghost sm danger" onClick={() => remove(s)}>Delete</button>}
                       </div>
                     </td>
@@ -81,15 +82,21 @@ export default function Staff() {
             <Field label="Role">
               <select value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
                 <option value="BRANCH_MANAGER">Branch manager</option>
+                <option value="DELIVERY_PARTNER">Delivery partner</option>
                 <option value="SUPER_ADMIN">Super Admin (all branches)</option>
               </select>
             </Field>
-            {edit.role === 'BRANCH_MANAGER' && (
+            {edit.role !== 'SUPER_ADMIN' && (
               <Field label="Branch *">
                 <select value={edit.branchId} onChange={(e) => setEdit({ ...edit, branchId: e.target.value })} required>
                   <option value="">Choose…</option>
                   {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
+              </Field>
+            )}
+            {edit.role === 'DELIVERY_PARTNER' && (
+              <Field label="Mobile number" hint="Customers can call it while their order is on the way. Leave empty to hide it." span>
+                <input type="tel" inputMode="numeric" placeholder="10-digit number" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} />
               </Field>
             )}
             <Field label={edit.id ? 'New password (leave empty to keep)' : 'Password *'} hint="At least 8 characters" span>

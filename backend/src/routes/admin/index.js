@@ -25,7 +25,7 @@ router.post('/login', loginLimiter, (req, res) => {
   if (!admin || !bcrypt.compareSync(body.password, admin.password_hash)) {
     throw new HttpError(401, 'Incorrect email or password');
   }
-  if (admin.role === 'BRANCH_MANAGER' && !admin.branch_id) throw new HttpError(403, 'Your account has no branch assigned. Ask the Super Admin.');
+  if (admin.role !== 'SUPER_ADMIN' && !admin.branch_id) throw new HttpError(403, 'Your account has no branch assigned. Ask the Super Admin.');
   res.json({ token: sign({ sub: admin.id, role: 'admin' }), admin: adminOut(admin) });
 });
 
@@ -56,6 +56,13 @@ router.put('/me/password', (req, res) => {
   if (!bcrypt.compareSync(body.currentPassword, row.password_hash)) throw new HttpError(400, 'Current password is incorrect');
   q.run('UPDATE admins SET password_hash = ? WHERE id = ?', bcrypt.hashSync(body.newPassword, 10), req.admin.id);
   res.json({ ok: true });
+});
+
+// Delivery partners get their own deliveries and nothing else of the admin API.
+router.use('/my-deliveries', require('./myDeliveries'));
+router.use((req, res, next) => {
+  if (!['SUPER_ADMIN', 'BRANCH_MANAGER'].includes(req.admin.role)) return res.status(403).json({ error: 'Your login is for deliveries. Open the Mohana Mart app to see them.' });
+  next();
 });
 
 // Dashboard for one branch (?branch=, or a manager's own branch) or all branches together.

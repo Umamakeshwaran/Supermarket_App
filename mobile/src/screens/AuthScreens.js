@@ -91,7 +91,7 @@ export function LoginScreen({ navigation }) {
           </Pressable>
         </FadeIn>
         <Pressable onPress={() => navigation.navigate('AdminLogin')} style={s.adminLink} accessibilityRole="button">
-          <Text style={s.adminLinkText}>🔐 Store admin? <Text style={{ fontWeight: '800' }}>Log in here</Text></Text>
+          <Text style={s.adminLinkText}>🔐 Store staff or delivery partner? <Text style={{ fontWeight: '800' }}>Log in here</Text></Text>
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -108,7 +108,7 @@ export function AdminLoginScreen({ navigation }) {
 
   const submit = async () => {
     setError('');
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter your admin email');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter your email');
     if (!password) return setError('Enter your password');
     setBusy(true);
     try {
@@ -127,19 +127,19 @@ export function AdminLoginScreen({ navigation }) {
           <SafeAreaView edges={['top']}>
             <FadeIn>
               <View style={s.markTile}><Image source={require('../../assets/logo-mark.png')} style={s.mark} resizeMode="contain" /></View>
-              <Text style={s.heroTitle}>Store admin</Text>
-              <Text style={[s.heroSub, { color: '#cbd5e1' }]}>Manage orders, deliveries and stock</Text>
+              <Text style={s.heroTitle}>Store staff</Text>
+              <Text style={[s.heroSub, { color: '#cbd5e1' }]}>Orders, stock and deliveries</Text>
             </FadeIn>
           </SafeAreaView>
         </LinearGradient>
         <FadeIn delay={100} style={s.card}>
-          <Text style={s.cardTitle}>Admin log in</Text>
-          <Input label="Admin email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+          <Text style={s.cardTitle}>Staff log in</Text>
+          <Input label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
             autoComplete="email" placeholder="admin@mpmart.in" />
-          <Input label="Password" value={password} onChangeText={setPassword} secureTextEntry={!show} placeholder="Admin password"
+          <Input label="Password" value={password} onChangeText={setPassword} secureTextEntry={!show} placeholder="Your password"
             right={<Text onPress={() => setShow(!show)} style={s.show}>{show ? 'Hide' : 'Show'}</Text>} />
           {error ? <Text style={s.err}>{error}</Text> : null}
-          <Button title="Log in as admin" onPress={submit} loading={busy} />
+          <Button title="Log in" onPress={submit} loading={busy} />
           <Pressable onPress={() => navigation.goBack()} style={{ marginTop: 18 }}>
             <Text style={s.switch}>Shopping instead? <Text style={{ color: colors.primary, fontWeight: '800' }}>Customer log in</Text></Text>
           </Pressable>

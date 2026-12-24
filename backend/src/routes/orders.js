@@ -4,6 +4,8 @@ const { requireCustomer } = require('../middleware/auth');
 const { parse, z, HttpError } = require('../lib/http');
 const orders = require('../lib/orders');
 const fmt = require('../lib/format');
+const { loadTracking, trackingRow, broadcast } = require('../lib/tracking');
+const { emitStaff } = require('../lib/notify');
 const { requestBranch } = require('../lib/branches');
 
 const router = express.Router();
@@ -68,6 +70,27 @@ router.get('/:id', (req, res) => {
   const order = orders.loadOrder(Number(req.params.id));
   if (!order || order.userId !== req.user.id) throw new HttpError(404, 'Order not found');
   res.json({ order });
+});
+
+/** The customer's own order row, or "not found". */
+function own(req) {
+  const o = q.get('SELECT id, user_id, status, partner_id FROM orders WHERE id = ?', Number(req.params.id));
+  if (!o || o.user_id !== req.user.id) throw new HttpError(404, 'Order not found');
+  return o;
+}
+
+// Live map: partner, distance and arrival time. The position is included only while the order is out for delivery.
+router.get('/:id/tracking', (req, res) => res.json({ tracking: loadTracking(own(req).id) }));
+
+// The customer marks their door on the map for this order (and for their next ones).
+router.put('/:id/pin', (req, res) => {
+  const b = parse(z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }), req.body);
+  const o = own(req);
+  if (['DELIVERED', 'CANCELLED'].includes(o.status)) throw new HttpError(409, 'This order is already closed');
+  q.run('UPDATE orders SET dest_lat = ?, dest_lng = ?, nearby_notified_at = NULL WHERE id = ?', b.lat, b.lng, o.id);
+  q.run('UPDATE users SET pin_lat = ?, pin_lng = ? WHERE id = ?', b.lat, b.lng, req.user.id);
+  if (o.partner_id) emitStaff(o.partner_id, 'deliveries:changed', {});
+  res.json({ tracking: broadcast(trackingRow(o.id)) });
 });
 
 router.post('/:id/cancel', (req, res) => {

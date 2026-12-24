@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, inr, dateLabel, optimistic, todayIST, STATUS } from '../api';
 import { useApi, Loader, ErrorBox, PageHead, Modal, Field, StatusBadge, PayBadge, Empty } from '../components/ui';
+import PartnerSelect from '../components/PartnerSelect';
 import { useApp } from '../App';
 
 const EMPTY_SLOT = { label: '', startTime: '09:00', endTime: '11:00', capacity: 10, isActive: true };
@@ -12,11 +13,12 @@ export default function Delivery() {
   const [allDates, setAllDates] = useState(false);
   const board = useApi(`/admin/delivery/board${allDates ? '' : `?date=${date}`}`);
   const slots = useApi('/admin/delivery/slots');
+  const partners = useApi('/admin/delivery/partners');
   const [slotEdit, setSlotEdit] = useState(null);
   const [closed, setClosed] = useState({ date: '', reason: '' });
   const { toast, onLive, isSuper, branch, branchName } = useApp();
   const navigate = useNavigate();
-  useEffect(() => onLive(() => { board.reload(); slots.reload(); }), [onLive, board.reload, slots.reload]); // eslint-disable-line
+  useEffect(() => onLive(() => { board.reload(); slots.reload(); partners.reload(); }), [onLive, board.reload, slots.reload, partners.reload]); // eslint-disable-line
 
   const advance = async (o) => {
     const next = NEXT[o.status];
@@ -97,6 +99,7 @@ export default function Delivery() {
                     <span>{inr(o.total)} · {o.itemCount} items</span>
                     <PayBadge order={o} />
                   </div>
+                  <PartnerSelect order={o} partners={partners.data?.partners} onDone={() => { board.reload(); partners.reload(); }} />
                   {NEXT[o.status] && <button className="btn primary sm block" onClick={() => advance(o)}>Mark {STATUS[NEXT[o.status]].label}</button>}
                 </div>
               ))}

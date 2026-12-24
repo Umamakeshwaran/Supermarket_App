@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { api, auth, API_URL, dt, branchPref } from './api';
@@ -17,6 +17,8 @@ import Settings from './pages/Settings';
 import Branches from './pages/Branches';
 import Staff from './pages/Staff';
 
+const LiveDeliveries = lazy(() => import('./pages/LiveDeliveries')); // brings the map code with it
+
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
 
@@ -24,6 +26,7 @@ export const useApp = () => useContext(AppCtx);
 const NAV = [
   ['/', '📊', 'Dashboard'],
   ['/orders', '🧾', 'Orders'],
+  ['/live', '🛵', 'Live Deliveries'],
   ['/delivery', '🚚', 'Delivery'],
   ['/products', '🛍️', 'Products'],
   ['/categories', '🗂️', 'Categories', true],
@@ -36,7 +39,7 @@ const NAV = [
   ['/staff', '🔑', 'Staff', true],
   ['/settings', '⚙️', 'Settings'],
 ];
-export const isSuperAdmin = (admin) => admin && admin.role !== 'BRANCH_MANAGER';
+export const isSuperAdmin = (admin) => admin && admin.role === 'SUPER_ADMIN';
 
 function beep() {
   try {
@@ -81,6 +84,7 @@ function Shell({ admin, onLogout }) {
   const [toasts, setToasts] = useState([]);
   const [connected, setConnected] = useState(false);
   const listeners = useRef(new Set());
+  const trackers = useRef(new Set()); // partner positions come every few seconds: only the live map listens
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -106,6 +110,10 @@ function Shell({ admin, onLogout }) {
   const onLive = useCallback((fn) => {
     listeners.current.add(fn);
     return () => listeners.current.delete(fn);
+  }, []);
+  const onTrack = useCallback((fn) => {
+    trackers.current.add(fn);
+    return () => trackers.current.delete(fn);
   }, []);
 
   useEffect(() => {
@@ -135,6 +143,7 @@ function Shell({ admin, onLogout }) {
     for (const ev of ['order:new', 'order:updated', 'inventory:synced']) {
       socket.on(ev, (data) => listeners.current.forEach((fn) => fn(ev, data)));
     }
+    socket.on('delivery:location', ({ tracking }) => trackers.current.forEach((fn) => fn(tracking)));
     return () => socket.disconnect();
   }, [loadNotifications, toast, navigate, isSuper]);
 
@@ -159,7 +168,7 @@ function Shell({ admin, onLogout }) {
   };
 
   return (
-    <AppCtx.Provider value={{ admin, isSuper, branch, setBranch, branches, branchName, reloadBranches: loadBranches, toast, onLive }}>
+    <AppCtx.Provider value={{ admin, isSuper, branch, setBranch, branches, branchName, reloadBranches: loadBranches, toast, onLive, onTrack }}>
       <div className={`shell ${menuOpen ? 'menu-open' : ''}`}>
         <aside className="sidebar">
           <div className="brand">
@@ -241,6 +250,7 @@ function Shell({ admin, onLogout }) {
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/orders" element={<Orders />} />
+              <Route path="/live" element={<Suspense fallback={<div className="loader"><span /><span /><span /></div>}><LiveDeliveries /></Suspense>} />
               <Route path="/delivery" element={<Delivery />} />
               <Route path="/products" element={<Products />} />
               <Route path="/categories" element={<Categories />} />
@@ -296,7 +306,16 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      {admin ? (
+      {admin?.role === 'DELIVERY_PARTNER' ? (
+        <div className="center-screen">
+          <div className="card pad-lg center" style={{ maxWidth: 420 }}>
+            <div style={{ fontSize: 44 }}>🛵</div>
+            <h2>Your deliveries are in the app</h2>
+            <p className="muted" style={{ margin: '8px 0 16px' }}>Open the Mohana Mart app on your phone, choose “Store staff or delivery partner” on the login screen and log in with the same email and password.</p>
+            <button className="btn primary" onClick={logout}>Log out</button>
+          </div>
+        </div>
+      ) : admin ? (
         <Routes>
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="/*" element={<Shell admin={admin} onLogout={logout} />} />

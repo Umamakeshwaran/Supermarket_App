@@ -37,14 +37,17 @@ export const shadow = {
 };
 
 export const STATUS = {
-  PENDING: { label: 'Pending', color: colors.amber, bg: colors.amberSoft, icon: '🕒' },
-  CONFIRMED: { label: 'Confirmed', color: colors.blue, bg: colors.blueSoft, icon: '✅' },
-  PREPARING: { label: 'Preparing', color: '#7c3aed', bg: '#ede9fe', icon: '🧺' },
-  OUT_FOR_DELIVERY: { label: 'Out for Delivery', color: '#0d9488', bg: '#ccfbf1', icon: '🛵' },
-  DELIVERED: { label: 'Delivered', color: '#2e7d32', bg: '#e8f5e9', icon: '🎉' },
-  CANCELLED: { label: 'Cancelled', color: colors.red, bg: colors.redSoft, icon: '✖️' },
+  PENDING: { label: 'Pending', step: 'Order Placed', color: colors.amber, bg: colors.amberSoft, icon: '🕒' },
+  CONFIRMED: { label: 'Confirmed', step: 'Order Confirmed', color: colors.blue, bg: colors.blueSoft, icon: '✅' },
+  PREPARING: { label: 'Preparing', step: 'Preparing Order', color: '#7c3aed', bg: '#ede9fe', icon: '🧺' },
+  OUT_FOR_DELIVERY: { label: 'Out for Delivery', step: 'Out for Delivery', color: '#0d9488', bg: '#ccfbf1', icon: '🛵' },
+  DELIVERED: { label: 'Delivered', step: 'Delivered', color: '#2e7d32', bg: '#e8f5e9', icon: '🎉' },
+  CANCELLED: { label: 'Cancelled', step: 'Cancelled', color: colors.red, bg: colors.redSoft, icon: '✖️' },
 };
 export const STATUS_FLOW = ['PENDING', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
+
+/** "4:35 pm" in India */
+export const clock = (d) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 export const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 

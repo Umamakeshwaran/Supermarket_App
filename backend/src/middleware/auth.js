@@ -37,7 +37,7 @@ function requireAdmin(req, res, next) {
     payload.sub
   );
   if (!admin) return res.status(401).json({ error: 'Admin not found' });
-  if (admin.role === 'BRANCH_MANAGER' && !admin.branch_id) return res.status(403).json({ error: 'Your account has no branch assigned. Ask the Super Admin.' });
+  if (admin.role !== 'SUPER_ADMIN' && !admin.branch_id) return res.status(403).json({ error: 'Your account has no branch assigned. Ask the Super Admin.' });
   req.admin = admin;
   next();
 }

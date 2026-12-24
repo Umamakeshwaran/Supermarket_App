@@ -56,6 +56,7 @@ export function AccountScreen({ navigation }) {
         </View>
         <View style={s.card}>
           <Row icon="✏️" label="Edit profile & address" onPress={() => navigation.navigate('EditProfile')} />
+          <Row icon="📍" label={user.pin ? 'Your door on the map' : 'Mark your door on the map'} onPress={() => navigation.navigate('PinPicker')} />
           <Row icon="🏬" label={`Your branch: ${branch?.name || 'choose one'}`} onPress={() => navigation.navigate('BranchPicker')} />
           <Row icon="🧾" label="My orders" onPress={() => navigation.navigate('Orders')} />
           <View style={s.row}>

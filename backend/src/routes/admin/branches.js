@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const { q } = require('../../db');
 const { parse, z, HttpError } = require('../../lib/http');
 const { invalidate } = require('../../lib/cache');
+const { dropStaff } = require('../../lib/notify');
 const { allBranches, getBranch, branchOut, isSuper, assertBranchAccess, requireSuper, coordsFromMapsUrl } = require('../../lib/branches');
 
 const router = express.Router();
@@ -178,8 +179,8 @@ router.delete('/branches/:id', requireSuper, (req, res) => {
   const db = require('../../db');
   db.tx(() => {
     q.run('UPDATE users SET branch_id = NULL WHERE branch_id = ?', b.id);
-    q.run("UPDATE admins SET branch_id = NULL WHERE branch_id = ? AND role != 'BRANCH_MANAGER'", b.id);
-    q.run("DELETE FROM admins WHERE branch_id = ? AND role = 'BRANCH_MANAGER'", b.id);
+    q.run("UPDATE admins SET branch_id = NULL WHERE branch_id = ? AND role = 'SUPER_ADMIN'", b.id);
+    q.run("DELETE FROM admins WHERE branch_id = ? AND role != 'SUPER_ADMIN'", b.id);
     q.run('DELETE FROM branches WHERE id = ?', b.id);
   });
   invalidate('branches', 'catalog');
@@ -188,19 +189,30 @@ router.delete('/branches/:id', requireSuper, (req, res) => {
 
 // ---------- Staff (Super Admin only) ----------
 const staffOut = (a) => ({
-  id: a.id, name: a.name, email: a.email, role: a.role, branchId: a.branch_id, branchName: a.branch_name || null, createdAt: a.created_at,
+  id: a.id, name: a.name, email: a.email, role: a.role, branchId: a.branch_id, branchName: a.branch_name || null, phone: a.phone || null, createdAt: a.created_at,
 });
 const staffSchema = z.object({
   name: z.string().trim().min(2, 'Name is required').max(80),
   email: z.string().trim().toLowerCase().email('Enter a valid email'),
-  role: z.enum(['SUPER_ADMIN', 'BRANCH_MANAGER']).default('BRANCH_MANAGER'),
+  role: z.enum(['SUPER_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_PARTNER']).default('BRANCH_MANAGER'),
+  phone: z.string().trim().regex(/^(\+91[\s-]?)?\d{10}$/, 'Enter a 10-digit mobile number').or(z.literal('')).nullable().optional(),
   branchId: z.coerce.number().int().positive().optional().nullable(),
   password: z.string().min(8, 'Use at least 8 characters').max(72).optional(),
 });
 
+/** A delivery partner with orders on the way cannot be removed or moved until those are finished or given to someone else. */
+function assertNoOpenDeliveries(staff) {
+  if (staff.role !== 'DELIVERY_PARTNER') return;
+  const n = q.get("SELECT COUNT(*) AS n FROM orders WHERE partner_id = ? AND status NOT IN ('DELIVERED','CANCELLED')", staff.id).n;
+  if (n) throw new HttpError(409, `${staff.name} still has ${n} ${n === 1 ? 'delivery' : 'deliveries'}. Give ${n === 1 ? 'it' : 'them'} to another partner first.`);
+}
+
 function checkStaff(body) {
-  if (body.role === 'BRANCH_MANAGER') {
-    if (!body.branchId || !getBranch(body.branchId)) throw new HttpError(400, 'Choose the branch this manager runs');
+  body.phone = body.phone ? body.phone.replace(/\D/g, '').slice(-10) : null;
+  if (body.role !== 'SUPER_ADMIN') {
+    if (!body.branchId || !getBranch(body.branchId)) {
+      throw new HttpError(400, body.role === 'BRANCH_MANAGER' ? 'Choose the branch this manager runs' : 'Choose the branch this delivery partner works for');
+    }
   } else {
     body.branchId = null;
   }
@@ -208,7 +220,7 @@ function checkStaff(body) {
 
 router.get('/staff', requireSuper, (req, res) => {
   const rows = q.all(
-    `SELECT a.id, a.name, a.email, a.role, a.branch_id, a.created_at, b.name AS branch_name
+    `SELECT a.id, a.name, a.email, a.role, a.branch_id, a.phone, a.created_at, b.name AS branch_name
        FROM admins a LEFT JOIN branches b ON b.id = a.branch_id ORDER BY a.role DESC, b.sort_order, a.name`
   );
   res.json({ staff: rows.map(staffOut) });
@@ -219,8 +231,8 @@ router.post('/staff', requireSuper, (req, res) => {
   checkStaff(body);
   if (q.get('SELECT id FROM admins WHERE lower(email) = ?', body.email)) throw new HttpError(409, 'This email already has a login');
   const info = q.run(
-    'INSERT INTO admins (name, email, password_hash, role, branch_id) VALUES (?, ?, ?, ?, ?)',
-    body.name, body.email, bcrypt.hashSync(body.password, 10), body.role, body.branchId
+    'INSERT INTO admins (name, email, password_hash, role, branch_id, phone) VALUES (?, ?, ?, ?, ?, ?)',
+    body.name, body.email, bcrypt.hashSync(body.password, 10), body.role, body.branchId, body.phone
   );
   res.status(201).json({ staff: staffOut(q.get('SELECT a.*, b.name AS branch_name FROM admins a LEFT JOIN branches b ON b.id = a.branch_id WHERE a.id = ?', info.lastInsertRowid)) });
 });
@@ -232,11 +244,15 @@ router.put('/staff/:id', requireSuper, (req, res) => {
   const body = parse(staffSchema, req.body);
   checkStaff(body);
   if (q.get('SELECT id FROM admins WHERE lower(email) = ? AND id != ?', body.email, id)) throw new HttpError(409, 'This email already has a login');
-  if (cur.role !== 'BRANCH_MANAGER' && body.role === 'BRANCH_MANAGER') {
-    const supers = q.get("SELECT COUNT(*) AS n FROM admins WHERE role != 'BRANCH_MANAGER'").n;
+  const moved = cur.role !== body.role || cur.branch_id !== body.branchId;
+  if (moved) assertNoOpenDeliveries(cur);
+  if (cur.role === 'SUPER_ADMIN' && body.role !== 'SUPER_ADMIN') {
+    const supers = q.get("SELECT COUNT(*) AS n FROM admins WHERE role = 'SUPER_ADMIN'").n;
     if (supers <= 1) throw new HttpError(400, 'Keep at least one Super Admin');
   }
-  q.run('UPDATE admins SET name = ?, email = ?, role = ?, branch_id = ? WHERE id = ?', body.name, body.email, body.role, body.branchId, id);
+  q.run('UPDATE admins SET name = ?, email = ?, role = ?, branch_id = ?, phone = ? WHERE id = ?', body.name, body.email, body.role, body.branchId, body.phone, id);
+  q.run("UPDATE orders SET partner_name = ? WHERE partner_id = ? AND status NOT IN ('DELIVERED','CANCELLED')", body.name, id);
+  if (moved) dropStaff(id);
   // A new password signs them out of the app's push alerts until they sign in again.
   if (body.password) q.run('UPDATE admins SET password_hash = ?, push_token = NULL WHERE id = ?', bcrypt.hashSync(body.password, 10), id);
   res.json({ staff: staffOut(q.get('SELECT a.*, b.name AS branch_name FROM admins a LEFT JOIN branches b ON b.id = a.branch_id WHERE a.id = ?', id)) });
@@ -245,12 +261,14 @@ router.put('/staff/:id', requireSuper, (req, res) => {
 router.delete('/staff/:id', requireSuper, (req, res) => {
   const id = Number(req.params.id);
   if (id === req.admin.id) throw new HttpError(400, "You can't delete your own login");
-  const cur = q.get('SELECT role FROM admins WHERE id = ?', id);
+  const cur = q.get('SELECT id, name, role FROM admins WHERE id = ?', id);
   if (!cur) throw new HttpError(404, 'Staff member not found');
-  if (cur.role !== 'BRANCH_MANAGER' && q.get("SELECT COUNT(*) AS n FROM admins WHERE role != 'BRANCH_MANAGER'").n <= 1) {
+  assertNoOpenDeliveries(cur);
+  if (cur.role === 'SUPER_ADMIN' && q.get("SELECT COUNT(*) AS n FROM admins WHERE role = 'SUPER_ADMIN'").n <= 1) {
     throw new HttpError(400, 'Keep at least one Super Admin');
   }
   q.run('DELETE FROM admins WHERE id = ?', id);
+  dropStaff(id);
   res.json({ ok: true });
 });
 

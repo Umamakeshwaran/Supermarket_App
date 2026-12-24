@@ -15,6 +15,8 @@ import { AdminLoginScreen, LoginScreen, RegisterScreen } from './src/screens/Aut
 import {
   AdminDashboardScreen, AdminMoreScreen, AdminOrderDetailScreen, AdminOrdersScreen, AdminPasswordScreen, AdminStockScreen,
 } from './src/screens/AdminScreens';
+import { PartnerDeliveryScreen, PartnerHomeScreen } from './src/screens/PartnerScreens';
+import { PinPickerScreen, TrackDeliveryScreen } from './src/screens/TrackingScreens';
 import HomeScreen from './src/screens/HomeScreen';
 import ProductListScreen from './src/screens/ProductListScreen';
 import ProductDetailScreen from './src/screens/ProductDetailScreen';
@@ -90,7 +92,7 @@ function AdminTabs() {
 
 const openOffer = (o) => navigationRef.dispatch(StackActions.push('ProductList', offerParams(o)));
 // Don't cover the cart, the order confirmation or the branch picker with an offer.
-const offerBusy = () => !navigationRef.isReady() || ['Cart', 'OrderSuccess', 'BranchPicker', 'DeleteAccount'].includes(navigationRef.getCurrentRoute()?.name);
+const offerBusy = () => !navigationRef.isReady() || ['Cart', 'OrderSuccess', 'BranchPicker', 'DeleteAccount', 'TrackDelivery', 'PinPicker'].includes(navigationRef.getCurrentRoute()?.name);
 
 function Root() {
   const { user, admin, ready } = useAuth();
@@ -116,12 +118,16 @@ function Root() {
     handled.current = identifier;
     openedFromAlert.current = Date.now();
     const data = content.data || {};
-    if (admin) {
+    if (admin?.role === 'DELIVERY_PARTNER') {
+      if (data.orderId) navigationRef.navigate('PartnerDelivery', { id: Number(data.orderId) });
+    } else if (admin) {
       if (data.orderId) navigationRef.navigate('AdminOrderDetail', { id: Number(data.orderId) });
       else if (data.productId) navigationRef.navigate('AdminTabs', { screen: 'AdminStock', params: { filter: data.type === 'OUT_OF_STOCK' ? 'out' : 'low', at: Date.now() } });
     } else if (data.type === 'OFFER') {
       if (data.notifiedAt) markOfferSeen(data.notifiedAt);
       openOffer(data);
+    } else if (data.type === 'TRACK' && data.orderId) {
+      navigationRef.navigate('TrackDelivery', { id: Number(data.orderId) });
     } else if (data.orderId) {
       navigationRef.navigate('OrderDetail', { id: Number(data.orderId) });
     }
@@ -148,7 +154,13 @@ function Root() {
           contentStyle: { backgroundColor: colors.bg },
         }}
       >
-        {admin ? (
+        {admin?.role === 'DELIVERY_PARTNER' ? (
+          <>
+            <Stack.Screen name="PartnerHome" component={PartnerHomeScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="PartnerDelivery" component={PartnerDeliveryScreen} options={{ title: 'Delivery' }} />
+            <Stack.Screen name="AdminPassword" component={AdminPasswordScreen} options={{ title: 'Change password' }} />
+          </>
+        ) : admin ? (
           <>
             <Stack.Screen name="AdminTabs" component={AdminTabs} options={{ headerShown: false }} />
             <Stack.Screen name="AdminOrderDetail" component={AdminOrderDetailScreen} options={{ title: 'Order' }} />
@@ -166,6 +178,8 @@ function Root() {
             <Stack.Screen name="ProductList" component={ProductListScreen} options={{ title: 'Products' }} />
             <Stack.Screen name="ProductDetail" component={ProductDetailScreen} options={{ title: '' }} />
             <Stack.Screen name="OrderDetail" component={OrderDetailScreen} options={{ title: 'Order details' }} />
+            <Stack.Screen name="TrackDelivery" component={TrackDeliveryScreen} options={{ title: 'Track delivery' }} />
+            <Stack.Screen name="PinPicker" component={PinPickerScreen} options={{ title: 'Your door on the map' }} />
             <Stack.Screen name="Invoice" component={InvoiceScreen} options={{ title: 'Invoice' }} />
             <Stack.Screen name="OrderSuccess" component={OrderSuccessScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit profile' }} />

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, inr, dt, dateLabel, optimistic, STATUS } from '../api';
 import { useApi, Loader, ErrorBox, StatusBadge, PayBadge, PageHead, Modal, Field, Thumb, Empty } from '../components/ui';
 import { useApp } from '../App';
 import { printInvoice } from '../invoice';
+import PartnerSelect from '../components/PartnerSelect';
 import ReceiptModal from '../components/ReceiptModal';
 
 const TABS = ['', 'PENDING', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
@@ -11,6 +12,8 @@ const TABS = ['', 'PENDING', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELI
 export function OrderDetail({ id, onClose, onChanged }) {
   const { data, error, loading, reload, setData } = useApi(`/admin/orders/${id}`);
   const { toast, onLive } = useApp();
+  const branchId = data?.order.branchId;
+  const partners = useApi(branchId ? `/admin/delivery/partners?branch=${branchId}` : null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [payMethod, setPayMethod] = useState('');
@@ -110,7 +113,10 @@ export function OrderDetail({ id, onClose, onChanged }) {
 
       {!['DELIVERED', 'CANCELLED'].includes(o.status) && (
         <div className="card flat">
-          <h4>Update status</h4>
+          <h4>Delivery partner</h4>
+          <PartnerSelect order={o} partners={partners.data?.partners} onDone={(order) => { setData((d) => ({ ...d, order })); partners.reload(); onChanged && onChanged(); }} />
+          {o.status === 'OUT_FOR_DELIVERY' && <p className="small" style={{ marginTop: 8 }}><Link className="link" to="/live">🛵 Follow it on the live map</Link></p>}
+          <h4 style={{ marginTop: 16 }}>Update status</h4>
           <div className="row wrap">
             <input placeholder="Note (optional, shown in history / cancel reason)" value={note} onChange={(e) => setNote(e.target.value)} className="grow" />
           </div>

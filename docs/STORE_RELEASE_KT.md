@@ -329,15 +329,15 @@ Take them on a real device or emulator running a **production-like build with re
 | Purchase history (orders) | Yes | App functionality | Yes | No | No |
 | Device ID / push token | Yes | App functionality (notifications) | Yes | No | Yes (user can deny notifications) |
 | Approximate location | Yes (only if allowed, while the app is open) | App functionality (suggest the nearest branch) | Yes | No | **Yes** (customer can deny and pick a branch) |
-| Precise location | **No** (saved rounded to ~100 m) | n/a | n/a | n/a | n/a |
+| Precise location | Yes: the door a customer marks on the map (kept with the address), and a delivery partner's position while an order is on the way (latest position only, erased after delivery) | App functionality (delivery and live tracking) | Yes | No* | **Yes** for customers |
 | Payment info (cards/bank) | **No** | Payment happens offline at delivery | n/a | n/a | n/a |
 | Analytics / ads / tracking | **No** | n/a | n/a | n/a | n/a |
 
 \*Delivery staff are the store's own staff (service provider), which Google does not count as "sharing". If you use a third-party delivery partner, declare it.
 - Google Data safety: *Data is encrypted in transit* → **Yes**. *Users can request deletion* → **Yes** (in-app + URL).
-- Apple App Privacy: *Used to track you* → **No** for everything. Categories: Contact Info (Name, Phone, Physical Address), Location (Coarse Location), Purchases, Identifiers (Device ID for push), Other (DOB). All *Linked to identity*, purpose *App Functionality*.
+- Apple App Privacy: *Used to track you* → **No** for everything. Categories: Contact Info (Name, Phone, Physical Address), Location (Precise and Coarse Location), Purchases, Identifiers (Device ID for push), Other (DOB). All *Linked to identity*, purpose *App Functionality*.
 
-**Location permission (needed for branches).** The app asks once, while in use only, with this text (set in `mobile/app.json` → `expo-location`): *"Mohana Mart uses your location to find the nearest branch and show its products, prices and delivery options."* Background location is blocked. Apple reviewers check that the app still works when location is refused: it does, the branch is then suggested from the delivery PIN code and can be picked by hand. In Google Play Console there is no extra location declaration because background location is not used.
+**Location permission (branches, door on the map, live delivery tracking).** The app asks once, while in use only, with this text (set in `mobile/app.json` → `expo-location`): *"Mohana Mart uses your location to find the nearest branch and to mark your delivery address on the map. For delivery partners, it shows customers where their order is while it is on the way."* Android's background location permission is blocked. Apple reviewers check that the app still works when location is refused: it does, the branch is then suggested from the delivery PIN code and can be picked by hand. Google Play needs no *background location* declaration, but it does need the **foreground service** one: *App content → Foreground service permissions → Location*, reason: *"A delivery partner taps Start delivery; customers then follow the order on a map. A permanent notification shows while it runs and it stops when the order is delivered."* Google asks for a short screen recording of that. Apple asks why the app uses the *location* background mode: give the same reason and the delivery partner demo login.
 
 **Branch map.** The branch picker's Map tab draws OpenStreetMap tiles (no API key, nothing about the customer is sent beyond the map area being viewed). OpenStreetMap's free tile server is meant for light use; if the app gets heavy traffic, switch the tile URL in `mobile/src/components/BranchMap.js` to a paid provider (e.g. MapTiler, Stadia or Google Maps tiles) and keep the attribution.
 
@@ -352,11 +352,15 @@ How to test:
 3. Choose Immediate Delivery or Regular Delivery (pick a date and slot), choose Cash or UPI (paid at delivery), then Confirm order.
 4. Order status updates are made by store staff from our admin dashboard; the order appears under the Orders tab.
 
+Live tracking (delivery partner): on the login screen tap "Store staff or delivery partner? Log in here".
+Email: [partner@yourdomain.in]   Password: [ReviewPass#2026]
+Open the assigned order and tap Start delivery. Location is shared, also with the screen locked, only until Mark delivered.
+
 Payment: no in-app payments. Customers pay for physical groceries in cash or UPI when the order is delivered.
 Account deletion: Account tab → Delete account.
 Immediate delivery is available during store hours ([07:00–22:00] IST); outside hours please use Regular Delivery.
 ```
-Create this demo account on the **production** backend before submitting, make sure it has a deliverable PIN code, and don't delete it. Reviewers in other time zones may test at night, which is why the notes explain the hours. You can also temporarily widen the hours in *Settings* during review.
+Create the demo delivery partner under *Staff* and assign the demo customer's order to them. Create this demo account on the **production** backend before submitting, make sure it has a deliverable PIN code, and don't delete it. Reviewers in other time zones may test at night, which is why the notes explain the hours. You can also temporarily widen the hours in *Settings* during review.
 
 ---
 

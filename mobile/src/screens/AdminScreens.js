@@ -438,6 +438,11 @@ export function AdminOrderDetailScreen({ route, navigation }) {
         {order.cancelReason ? <Text style={[s.muted, { marginTop: 6, color: colors.red }]}>Cancelled: {order.cancelReason}</Text> : null}
       </Card>
 
+      {['DELIVERED', 'CANCELLED'].includes(order.status) ? (order.partnerName ? <Text style={[s.muted, { marginTop: 8 }]}>🛵 {order.partnerName}</Text> : null) : (
+        <PartnerPicker order={order} busy={busy} onPick={(p) => act('PARTNER', { partnerId: p?.id ?? null, partnerName: p?.name ?? null },
+          () => api(`/admin/orders/${id}/partner`, { method: 'PATCH', body: { partnerId: p?.id ?? null } }))} />
+      )}
+
       <Text style={s.section}>Items ({order.itemCount})</Text>
       <Card>
         {order.items.map((it) => (
@@ -471,6 +476,34 @@ export function AdminOrderDetailScreen({ route, navigation }) {
         </>
       ) : null}
     </ScrollView>
+  );
+}
+
+/** Choose who delivers the order: the delivery partners of its branch. */
+function PartnerPicker({ order, busy, onPick }) {
+  const [partners, setPartners] = useState(null);
+  useEffect(() => { api(`/admin/delivery/partners?branch=${order.branchId}`).then((d) => setPartners(d.partners)).catch(() => setPartners([])); }, [order.branchId, order.partnerId]);
+  return (
+    <>
+      <Text style={s.section}>Delivery partner</Text>
+      <Card>
+        {!partners ? <Text style={s.muted}>Loading…</Text> : !partners.length ? (
+          <Text style={s.muted}>No delivery partners at this branch yet. The Super Admin adds them in the web dashboard under Staff.</Text>
+        ) : (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {partners.map((p) => {
+              const on = p.id === order.partnerId;
+              return (
+                <Pressable key={p.id} disabled={!!busy || on} onPress={() => onPick(p)} style={[s.chip, on && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                  <Text style={[s.chipText, on && s.chipTextOn]}>🛵 {p.name}{p.outNow ? ` · ${p.outNow} on the way` : ''}</Text>
+                </Pressable>
+              );
+            })}
+            {order.partnerId ? <Pressable disabled={!!busy} onPress={() => onPick(null)} style={s.chip} accessibilityRole="button"><Text style={s.chipText}>Remove</Text></Pressable> : null}
+          </View>
+        )}
+      </Card>
+    </>
   );
 }
 

@@ -4,6 +4,7 @@ const { q } = require('../../db');
 const { parse, z, bool, HttpError } = require('../../lib/http');
 const fmt = require('../../lib/format');
 const orders = require('../../lib/orders');
+const { liveDeliveries } = require('../../lib/tracking');
 const { regularSchedule } = require('../../lib/delivery');
 const { emitAdmins, emitUser, pushToUser } = require('../../lib/notify');
 const { istDayStartUtc, addDays } = require('../../lib/time');
@@ -125,24 +126,30 @@ router.patch('/orders/:id/payment', (req, res) => {
   );
   const id = Number(req.params.id);
   const o = scopedOrder(req, id);
-  if (o.status === 'CANCELLED') throw new HttpError(409, 'Cancelled orders cannot be marked paid');
-  if (b.paymentStatus === 'PAID' && !b.paymentMethod) throw new HttpError(400, 'Select how the customer paid (Cash or UPI)');
-  q.run(
-    `UPDATE orders SET payment_status = ?, payment_method = ?, payment_reference = ?,
-       paid_at = CASE WHEN ? = 'PAID' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,
-       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
-    b.paymentStatus, b.paymentStatus === 'PAID' ? b.paymentMethod : null,
-    b.paymentStatus === 'PAID' ? b.reference || null : null, b.paymentStatus, id
-  );
-  q.run('INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)',
-    id, o.status,
-    b.paymentStatus === 'PAID' ? `Payment received via ${b.paymentMethod}${b.reference ? ` (ref ${b.reference})` : ''}` : 'Payment marked pending',
-    req.admin.name);
-  const order = orders.loadOrder(id);
-  emitAdmins('order:updated', { order }, o.branch_id);
-  emitUser(o.user_id, 'order:updated', { order });
-  res.json({ order });
+  res.json({ order: orders.recordPayment(o.id, b, req.admin.name) });
 });
+
+// ---------- Delivery partners & live deliveries ----------
+router.patch('/orders/:id/partner', (req, res) => {
+  const b = parse(z.object({ partnerId: z.coerce.number().int().positive().nullable() }), req.body);
+  const o = scopedOrder(req, Number(req.params.id));
+  res.json({ order: orders.assignPartner(o.id, b.partnerId, req.admin.name) });
+});
+
+/** Partners who can be given an order: of one branch (a manager's own, or ?branch=), or of all. */
+router.get('/delivery/partners', (req, res) => {
+  const branchId = adminBranch(req);
+  const rows = q.all(
+    `SELECT a.id, a.name, a.phone, a.branch_id,
+            (SELECT COUNT(*) FROM orders o WHERE o.partner_id = a.id AND o.status = 'OUT_FOR_DELIVERY') AS out_now,
+            (SELECT COUNT(*) FROM orders o WHERE o.partner_id = a.id AND o.status IN ('PENDING','CONFIRMED','PREPARING')) AS waiting
+       FROM admins a WHERE a.role = 'DELIVERY_PARTNER' ${branchId ? 'AND a.branch_id = ?' : ''} ORDER BY a.name`,
+    ...(branchId ? [branchId] : [])
+  );
+  res.json({ partners: rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone, branchId: r.branch_id, outNow: r.out_now, waiting: r.waiting })) });
+});
+
+router.get('/delivery/live', (req, res) => res.json({ deliveries: liveDeliveries(adminBranch(req)) }));
 
 // ---------- Delivery slots & schedule ----------
 const slotSchema = z.object({

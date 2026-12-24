@@ -53,9 +53,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Mohana Mart uses your location to find the nearest branch and show its products, prices and delivery options.",
-          "isIosBackgroundLocationEnabled": false,
-          "isAndroidBackgroundLocationEnabled": false
+          "locationWhenInUsePermission": "Mohana Mart uses your location to find the nearest branch and to mark your delivery address on the map. For delivery partners, it shows customers where their order is while it is on the way.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": true,
+          "androidForegroundServiceIcon": "./assets/notification-icon.png"
         }
       ]
     ],

@@ -115,6 +115,10 @@ router.put('/me', requireCustomer, (req, res) => {
     line1: u.address_line1, line2: u.address_line2, landmark: u.landmark, city: u.city, state: u.state, pincode: u.pincode,
   };
   if (body.address) checkPincode(a.pincode);
+  // The door marked on the map belongs to the old address.
+  if (['line1', 'city', 'pincode'].some((k) => String(a[k] || '') !== String(u[k === 'line1' ? 'address_line1' : k] || ''))) {
+    q.run('UPDATE users SET pin_lat = NULL, pin_lng = NULL WHERE id = ?', u.id);
+  }
   q.run(
     `UPDATE users SET name = ?, address_line1 = ?, address_line2 = ?, landmark = ?, city = ?, state = ?, pincode = ?,
        dob = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
@@ -147,15 +151,23 @@ router.delete('/me', requireCustomer, (req, res) => {
   q.run(
     `UPDATE users SET name = 'Deleted user', mobile = ?, password_hash = ?, address_line1 = '-', address_line2 = NULL,
        landmark = NULL, city = '-', state = '-', pincode = '000000', dob = NULL, push_token = NULL, is_active = 0,
+       lat = NULL, lng = NULL, pin_lat = NULL, pin_lng = NULL,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
     `deleted-${id}-${Date.now()}`, bcrypt.hashSync(require('crypto').randomBytes(24).toString('hex'), 4), id
   );
   q.run(
-    `UPDATE orders SET contact_name = 'Deleted user', contact_mobile = '-', notes = NULL,
+    `UPDATE orders SET contact_name = 'Deleted user', contact_mobile = '-', notes = NULL, dest_lat = NULL, dest_lng = NULL,
        address_json = '{"line1":"-","city":"-","state":"-","pincode":"000000"}' WHERE user_id = ?`,
     id
   );
   res.json({ ok: true });
+});
+
+// The customer's door on the map, used for the distance and arrival time of deliveries (null removes it).
+router.put('/me/pin', requireCustomer, (req, res) => {
+  const b = parse(z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable(), req.body.pin);
+  q.run('UPDATE users SET pin_lat = ?, pin_lng = ? WHERE id = ?', b ? b.lat : null, b ? b.lng : null, req.user.id);
+  res.json({ user: userOut(q.get('SELECT * FROM users WHERE id = ?', req.user.id)) });
 });
 
 // Offer notifications on or off. Order updates are always sent.

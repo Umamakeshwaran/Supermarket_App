@@ -371,3 +371,31 @@ tr.clickable:hover td.actions { background: #f6fbf8; }
 .sync-product { min-width: 220px; }
 .sync-anchor { scroll-margin-top: 76px; }
 td.sync-file { min-width: 140px; }
+
+/* Live deliveries */
+.live { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.live-map-card { overflow: hidden; position: sticky; top: 80px; margin: 0; }
+.live-map { height: calc(100vh - 210px); min-height: 380px; z-index: 0; background: #e8eee9; }
+.live-list { display: flex; flex-direction: column; gap: 12px; }
+.live-list .empty { margin: 0; }
+.live-card { margin: 0; padding: 14px 16px; display: flex; flex-direction: column; align-items: stretch; gap: 8px; border: 2px solid transparent; }
+.live-card.on { border-color: var(--green); }
+.live-card .branch-tag { align-self: flex-start; }
+.live-eta { display: flex; flex-direction: column; background: var(--green-50); border-radius: 10px; padding: 8px 12px; }
+.live-eta strong { font-size: 17px; color: #1b5e20; }
+.live-eta strong.late { color: #92400e; font-size: 15px; }
+.partner-select { display: flex; align-items: center; gap: 8px; }
+.partner-select select { flex: 1; min-width: 0; }
+.map-pin { width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 3px solid #9ca3af; display: grid; place-items: center; font-size: 20px; box-shadow: 0 3px 8px rgba(0, 0, 0, .3); position: relative; }
+.map-pin.shop { transform: scale(.75); }
+.map-pin.home { border-color: var(--orange); }
+.map-pin.rider { border-color: var(--green); }
+.map-pin.rider.old { border-color: #9ca3af; }
+.map-pin.on { box-shadow: 0 0 0 5px rgba(46, 125, 50, .35), 0 3px 8px rgba(0, 0, 0, .3); }
+.map-pin span { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); background: #17391b; color: #fff; font: 600 11px/1 Poppins, sans-serif; padding: 4px 7px; border-radius: 6px; white-space: nowrap; }
+.map-pin.old span { background: #4b5563; }
+@media (max-width: 1000px) {
+  .live { grid-template-columns: minmax(0, 1fr); }
+  .live-map-card { position: static; }
+  .live-map { height: 46vh; min-height: 280px; }
+}

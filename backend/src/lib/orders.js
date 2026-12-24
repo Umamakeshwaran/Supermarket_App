@@ -4,8 +4,9 @@ const { HttpError } = require('./http');
 const fmt = require('./format');
 const { istDate } = require('./time');
 const { money, deliveryCharge, immediateAvailability, isSlotAvailable } = require('./delivery');
-const { notifyAdmins, emitAdmins, emitUser, pushToUser, stockChanged } = require('./notify');
+const { notifyAdmins, emitAdmins, emitUser, emitStaff, pushToUser, pushToStaff, stockChanged } = require('./notify');
 const { getBranch, servesPincode, mapsLink } = require('./branches');
+const tracking = require('./tracking');
 
 // Product columns plus the branch's own price, MRP, stock and low-stock level.
 const BRANCH_PRODUCT_COLS = `p.id, p.name, p.description, p.category_id, p.unit, p.max_per_order, p.image_url, p.emoji,
@@ -236,12 +237,13 @@ function placeOrder(user, body, branch) {
     const info = q.run(
       `INSERT INTO orders (order_no, user_id, branch_id, status, delivery_type, delivery_date, slot_id, slot_label, eta_minutes,
          address_json, contact_name, contact_mobile, item_count, subtotal, savings, delivery_charge, total,
-         payment_preference, notes)
-       VALUES (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         payment_preference, notes, dest_lat, dest_lng)
+       VALUES (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       orderNo, user.id, branch.id, deliveryType, deliveryDate, slot && slot.id,
       slot ? `${slot.label} (${slot.startTime}–${slot.endTime})` : null, eta,
       JSON.stringify(address), user.name, user.mobile, qt.itemCount, qt.subtotal, qt.savings,
-      qt.deliveryCharge, qt.total, body.paymentPreference, body.notes
+      qt.deliveryCharge, qt.total, body.paymentPreference, body.notes,
+      body.address ? null : user.pin_lat, body.address ? null : user.pin_lng
     );
     const id = Number(info.lastInsertRowid);
     // All items in one INSERT and all stock changes in one UPDATE (was 4 queries per item).
@@ -312,6 +314,8 @@ function changeStatus(orderId, nextStatus, { actor, note, isCustomer = false } =
   });
 
   if (backInStock) stockChanged(current.branch_id);
+  // Delivered or cancelled: stop following the partner (unless they carry other orders).
+  if (current.partner_id) tracking.clearIfIdle(current.partner_id);
 
   const order = loadOrder(orderId);
   if (isCustomer) {
@@ -326,18 +330,67 @@ function changeStatus(orderId, nextStatus, { actor, note, isCustomer = false } =
     const messages = {
       CONFIRMED: 'Your order has been confirmed.',
       PREPARING: 'We are packing your items.',
-      OUT_FOR_DELIVERY: `Your order is on the way. Please keep ₹${order.total.toFixed(2)} ready (${order.paymentPreference}).`,
+      OUT_FOR_DELIVERY: `${order.partnerName ? `${order.partnerName} is on the way with your order.` : 'Your order is on the way.'} Tap to track it.${order.paymentStatus === 'PAID' ? '' : ` Please keep ₹${order.total.toFixed(2)} ready (${order.paymentPreference}).`}`,
       DELIVERED: 'Delivered! Thank you for shopping with us.',
       CANCELLED: `Your order was cancelled${note ? `: ${note}` : ''}.`,
     };
-    pushToUser(order.userId, `Order ${order.orderNo}: ${STATUS_LABEL[nextStatus]}`, messages[nextStatus] || '', { orderId });
+    pushToUser(order.userId, `Order ${order.orderNo}: ${STATUS_LABEL[nextStatus]}`, messages[nextStatus] || '', { orderId, ...(nextStatus === 'OUT_FOR_DELIVERY' ? { type: 'TRACK' } : {}) });
   }
   emitAdmins('order:updated', { order }, current.branch_id);
   emitUser(order.userId, 'order:updated', { order });
   return order;
 }
 
+/** Record how the customer paid at the door, or put the payment back to pending. */
+function recordPayment(orderId, { paymentStatus, paymentMethod, reference }, actor) {
+  const o = q.get('SELECT * FROM orders WHERE id = ?', orderId);
+  if (o.status === 'CANCELLED') throw new HttpError(409, 'Cancelled orders cannot be marked paid');
+  const paid = paymentStatus === 'PAID';
+  if (paid && !paymentMethod) throw new HttpError(400, 'Select how the customer paid (Cash or UPI)');
+  q.run(
+    `UPDATE orders SET payment_status = ?, payment_method = ?, payment_reference = ?,
+       paid_at = CASE WHEN ? = 'PAID' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
+    paymentStatus, paid ? paymentMethod : null, paid ? reference || null : null, paymentStatus, orderId
+  );
+  q.run('INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)', orderId, o.status,
+    paid ? `Payment received via ${paymentMethod}${reference ? ` (ref ${reference})` : ''}` : 'Payment marked pending', actor);
+  const order = loadOrder(orderId);
+  emitAdmins('order:updated', { order }, o.branch_id);
+  emitUser(o.user_id, 'order:updated', { order });
+  return order;
+}
+
+/** Give an order to a delivery partner of its branch, or take it back (partnerId null). */
+function assignPartner(orderId, partnerId, actor) {
+  const o = q.get('SELECT * FROM orders WHERE id = ?', orderId);
+  if (['DELIVERED', 'CANCELLED'].includes(o.status)) throw new HttpError(409, 'This order is already closed');
+  if ((o.partner_id ?? null) === (partnerId ?? null)) return loadOrder(orderId);
+  const p = partnerId ? q.get("SELECT id, name, branch_id FROM admins WHERE id = ? AND role = 'DELIVERY_PARTNER'", partnerId) : null;
+  if (partnerId && !p) throw new HttpError(400, 'Choose a delivery partner');
+  if (p && p.branch_id !== o.branch_id) throw new HttpError(400, `${p.name} works for another branch`);
+  q.run(
+    `UPDATE orders SET partner_id = ?, partner_name = ?, nearby_notified_at = NULL,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
+    p ? p.id : null, p ? p.name : null, orderId
+  );
+  q.run('INSERT INTO order_status_history (order_id, status, note, actor) VALUES (?, ?, ?, ?)', orderId, o.status,
+    p ? `Delivery partner: ${p.name}` : 'Delivery partner removed', actor);
+  if (o.partner_id) tracking.clearIfIdle(o.partner_id);
+  const order = loadOrder(orderId);
+  if (p) {
+    emitStaff(p.id, 'deliveries:changed', { active: o.status === 'OUT_FOR_DELIVERY' });
+    pushToStaff(p.id, `New delivery: ${order.orderNo}`,
+      `${order.contactName} · ${[order.address.line1, order.address.city].filter(Boolean).join(', ')} · ${order.paymentStatus === 'PAID' ? 'paid' : `collect ₹${order.total.toFixed(2)}`}`,
+      { type: 'DELIVERY', orderId });
+  }
+  emitAdmins('order:updated', { order }, o.branch_id);
+  emitUser(o.user_id, 'order:updated', { order });
+  return order;
+}
+
 module.exports = {
+  recordPayment, assignPartner,
   STATUSES, STATUS_LABEL, TRANSITIONS, CUSTOMER_CANCELLABLE,
   quote, quoteResponse, placeOrder, changeStatus, loadOrder, adjustStock, adjustStockMany, stockAlert, BRANCH_PRODUCT_COLS,
 };

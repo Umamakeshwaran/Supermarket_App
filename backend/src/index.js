@@ -57,10 +57,12 @@ io.use((socket, next) => {
 io.on('connection', (socket) => {
   const { role, sub } = socket.data.user;
   if (role === 'admin') {
-    // Super Admins hear every branch; a branch manager hears only their branch.
     const admin = require('./db').q.get('SELECT role, branch_id FROM admins WHERE id = ?', sub);
     if (!admin) return socket.disconnect(true);
-    socket.join(admin.role === 'BRANCH_MANAGER' ? `branch:${admin.branch_id}` : 'admins:all');
+    // Super Admins hear every branch, a branch manager only their branch, a delivery partner only their own deliveries.
+    socket.join(`staff:${sub}`);
+    if (admin.role === 'SUPER_ADMIN') socket.join('admins:all');
+    else if (admin.role === 'BRANCH_MANAGER') socket.join(`branch:${admin.branch_id}`);
   }
   if (role === 'customer') socket.join([`user:${sub}`, 'customers']); // 'customers' hear about stock changes
 });
